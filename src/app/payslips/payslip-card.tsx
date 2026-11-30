@@ -48,20 +48,20 @@ function Rows({
       <ul className="flex flex-col divide-y rounded-lg border">
         {items.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">항목이 없어요</li>}
         {items.map((it, i) => (
-          <li key={`${it.label}-${i}`} className="flex flex-col gap-0.5 px-3 py-2 text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-            <span className="flex flex-col">
+          <li key={`${it.label}-${i}`} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
+            <span className="flex min-w-0 flex-col">
               <span className="flex flex-wrap items-center gap-1.5">
                 {it.label}
                 {it.taxFree && <span className="rounded bg-muted px-1.5 text-[11px] leading-4 text-muted-foreground">비과세</span>}
               </span>
               {methodOf?.(it) && <span className="text-xs text-muted-foreground">{methodOf(it)}</span>}
             </span>
-            <span className="tabular-nums sm:text-right">{won(it.amount)}</span>
+            <span className="shrink-0 text-right tabular-nums">{won(it.amount)}</span>
           </li>
         ))}
-        <li className="flex flex-col gap-0.5 bg-muted/50 px-3 py-2 text-sm font-medium sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+        <li className="flex items-baseline justify-between gap-3 bg-muted/50 px-3 py-2 text-sm font-medium">
           <span>{totalLabel}</span>
-          <span className="tabular-nums sm:text-right">{won(total)}</span>
+          <span className="shrink-0 text-right tabular-nums">{won(total)}</span>
         </li>
       </ul>
     </section>
@@ -117,8 +117,8 @@ export function PayslipCard({
         <span className="text-2xl font-semibold tabular-nums">{won(e.netPay)}</span>
       </div>
 
-      {/* 지급은 왼쪽, 공제는 오른쪽 */}
-      <div className="grid grid-cols-2 items-start gap-3 sm:gap-5">
+      {/* 넓은 화면은 지급 왼쪽·공제 오른쪽, 휴대폰은 지급 아래에 공제 */}
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 sm:gap-5 print:grid-cols-2">
         <Rows title="지급 내역" items={e.earnings} total={e.totalEarnings} totalLabel="지급 합계" methodOf={(it) => calcMethodOf(it, e, ctx)} />
         <Rows title="공제 내역" items={e.deductions} total={e.totalDeductions} totalLabel="공제 합계" />
       </div>
