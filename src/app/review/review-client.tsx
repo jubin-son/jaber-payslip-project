@@ -30,7 +30,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { AlertTriangle, CheckCircle2, Lightbulb, Mail } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Lightbulb, Mail, MessageSquare, Phone, Send, X } from "lucide-react";
 import { buildInquiry, inquiryEmployees, isEmail, isPhone, mailtoLink, smsLink, telLink } from "@/lib/accountant-mail";
 import { companyOf, settingsStore, updateBusiness, useOwner } from "@/lib/hr-store";
 
@@ -677,12 +677,12 @@ function InquiryDialog({
   function openMailApp() {
     saveContact();
     window.location.href = mailtoLink(email, subject, body);
-    setNote("메일 앱이 열리지 않으면 아래 '내용 복사'를 눌러 직접 붙여 넣어 주세요.");
+    setNote("메일 앱이 열리지 않으면 아래 복사 버튼을 눌러 직접 붙여 넣어 주세요.");
   }
   function openSms() {
     saveContact();
     window.location.href = smsLink(phone, `${subject}\n\n${body}`);
-    setNote("컴퓨터에서는 문자 앱이 안 열릴 수 있어요. 그럴 땐 '내용 복사'를 눌러 카카오톡·문자에 붙여 넣어 보내세요.");
+    setNote("컴퓨터에서는 문자 앱이 안 열릴 수 있어요. 그럴 땐 복사 버튼을 눌러 카카오톡·문자에 붙여 넣어 보내세요.");
   }
   /** 입력한 메일·연락처를 이 사업장의 사무소 정보로 저장해 둔다 (다음부터 자동으로 들어간다) */
   function saveContact() {
@@ -740,25 +740,27 @@ function InquiryDialog({
         </label>
         {note && <p role="status" className="text-sm text-emerald-700">{note}</p>}
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            닫기
+          <Button type="button" variant="ghost" size="icon-lg" onClick={onClose} aria-label="닫기" title="닫기">
+            <X aria-hidden className="size-5" />
           </Button>
-          <Button type="button" variant="outline" onClick={copy}>
-            내용 복사
+          <Button type="button" variant="outline" size="icon-lg" onClick={copy} aria-label="내용 복사" title="내용 복사">
+            <Copy aria-hidden className="size-5" />
           </Button>
           {phoneOk && (
-            <Button type="button" variant="outline" asChild>
-              <a href={telLink(phone)}>전화 걸기</a>
+            <Button type="button" variant="outline" size="icon-lg" asChild>
+              <a href={telLink(phone)} aria-label="전화 걸기" title="전화 걸기">
+                <Phone aria-hidden className="size-5" />
+              </a>
             </Button>
           )}
-          <Button type="button" variant="outline" disabled={!phoneOk} onClick={openSms}>
-            문자로 보내기
+          <Button type="button" variant="outline" size="icon-lg" disabled={!phoneOk} onClick={openSms} aria-label="문자로 보내기" title="문자로 보내기">
+            <MessageSquare aria-hidden className="size-5" />
           </Button>
-          <Button type="button" disabled={!emailOk} onClick={openMailApp}>
-            메일로 보내기
+          <Button type="button" size="icon-lg" disabled={!emailOk} onClick={openMailApp} aria-label="메일로 보내기" title="메일로 보내기">
+            <Send aria-hidden className="size-5" />
           </Button>
         </div>
-        {!emailOk && !phoneOk && <p className="-mt-2 text-right text-xs text-muted-foreground">메일 주소나 연락처를 넣으면 보낼 수 있어요. 모르면 &lsquo;내용 복사&rsquo;로 카카오톡 등에 붙여 넣어도 돼요.</p>}
+        {!emailOk && !phoneOk && <p className="-mt-2 text-right text-xs text-muted-foreground">메일 주소나 연락처를 넣으면 보낼 수 있어요. 모르면 복사 버튼으로 카카오톡 등에 붙여 넣어도 돼요.</p>}
       </div>
     </div>
   );

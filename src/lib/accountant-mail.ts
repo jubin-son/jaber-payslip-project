@@ -28,21 +28,39 @@ function fieldText(e: EmployeePay, field?: string): string | null {
   return it ? `${it.label} ${won(it.amount)}` : null;
 }
 
+/** 화면용 안내 문구(~요)를 메일용 비즈니스 말투(~입니다)로 바꾼다 */
+export function formal(msg: string): string {
+  return msg
+    .replace(/원인데 /g, "원이나 ")
+    .replace(/근처라서/g, "수준이므로")
+    .replace(/확인해 주세요/g, "확인 부탁드립니다")
+    .replace(/입력해 주세요/g, "입력이 필요합니다")
+    .replace(/(이에요|예요)/g, "입니다")
+    .replace(/달라요/g, "다릅니다")
+    .replace(/않아요/g, "않습니다")
+    .replace(/있어요/g, "있습니다")
+    .replace(/없어요/g, "없습니다")
+    .replace(/넘어요/g, "넘습니다")
+    .replace(/보여요/g, "보입니다")
+    .replace(/했어요/g, "했습니다")
+    .replace(/([았었])어요/g, "$1습니다");
+}
+
 export function buildInquiry(b: PayrollBatch, writerLabel: string, ownerName?: string): { subject: string; body: string } {
   const [y, mo] = b.payPeriod.split("-");
   const month = mo ? `${y}년 ${Number(mo)}월` : b.payPeriod;
   const rows = inquiryEmployees(b);
   const lines: string[] = [
-    `안녕하세요, ${writerLabel}님.`,
-    `${b.companyName}의 ${month} 급여대장(${b.sourceFile})으로 급여명세서를 만들다가, 숫자가 맞지 않는 곳이 있어 문의드려요.`,
-    "아래 직원 분의 내용이 맞는지 확인해 주시고, 고쳐야 한다면 알려 주세요.",
+    `안녕하십니까, ${writerLabel}님.`,
+    `${b.companyName}입니다. ${month} 급여대장(${b.sourceFile})으로 급여명세서를 작성하던 중 금액이 맞지 않는 부분이 있어 문의드립니다.`,
+    "아래 직원의 내역이 맞는지 확인해 주시고, 수정이 필요한 경우 회신 부탁드립니다.",
     "",
   ];
   rows.forEach(({ e, issues }, n) => {
     lines.push(`${n + 1}. ${e.name}`);
     for (const i of issues) {
       const where = fieldText(e, i.field);
-      lines.push(`  - ${i.message}${where ? ` (해당 칸: ${where})` : ""}`);
+      lines.push(`  - ${formal(i.message)}${where ? ` (해당 칸: ${where})` : ""}`);
     }
     lines.push(
       `  · 급여대장에 적힌 값: 지급합계 ${won(e.totalEarnings)} / 공제합계 ${won(e.totalDeductions)} / 실지급액 ${won(e.netPay)}`,
@@ -50,7 +68,7 @@ export function buildInquiry(b: PayrollBatch, writerLabel: string, ownerName?: s
       "",
     );
   });
-  lines.push("확인 후 연락 주시면 감사하겠습니다.", ownerName ? `${b.companyName} ${ownerName} 드림` : `${b.companyName} 드림`);
+  lines.push("바쁘시겠지만 검토 후 회신 주시면 감사하겠습니다.", ownerName ? `${b.companyName} ${ownerName} 드림` : `${b.companyName} 드림`);
   return { subject: `[${b.companyName}] ${month} 급여대장 확인 요청 (${rows.length}명)`, body: lines.join("\n") };
 }
 
