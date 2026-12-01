@@ -143,7 +143,57 @@ export function HistoryClient() {
               </Button>
             ))}
           </div>
-          <div className="overflow-x-auto rounded-xl border">
+          {/* 휴대폰: 직원마다 카드 한 장 */}
+          <ul className="flex flex-col gap-2 md:hidden">
+            {shown.map((row) => {
+              const { batch, e, sent, counts, firstSent, opened } = row;
+              return (
+                <li key={e.id} className="flex flex-col gap-2 rounded-xl border p-3 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="font-medium">{e.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {batch.companyName} · {periodText(batch.payPeriod)}
+                      </span>
+                    </div>
+                    <Button size="sm" variant="outline" className="shrink-0" disabled={!firstSent || resending} onClick={() => resend([row])}>
+                      재발송
+                    </Button>
+                  </div>
+                  {!firstSent && <Unsent e={e} />}
+                  <SecretWarn note={secretNote(e, roster)} />
+                  <p className="text-xs text-muted-foreground">
+                    {e.match?.status === "matched" ? `${maskPhone(e.match.phone)} · ${maskEmail(e.match.email)}` : "연락처 없음"}
+                  </p>
+                  <dl className="grid grid-cols-3 gap-2 rounded-lg bg-neutral-50 p-2 text-xs">
+                    {CHANNELS.map((c) => (
+                      <div key={c} className="flex flex-col gap-0.5">
+                        <dt className="text-muted-foreground">{CHANNEL_LABEL[c]}</dt>
+                        <dd className="tabular-nums">
+                          {sent[c] ? fmtTime(sent[c]!) : "-"}
+                          {sent[c] && (counts[c] ?? 1) > 1 && <span className="text-muted-foreground"> ({counts[c]}회)</span>}
+                        </dd>
+                      </div>
+                    ))}
+                    <div className="flex flex-col gap-0.5">
+                      <dt className="text-muted-foreground">열람</dt>
+                      <dd>
+                        {opened ? (
+                          <span className="text-emerald-700">✓ {fmtTime(opened)}</span>
+                        ) : firstSent ? (
+                          <span className="text-amber-700">미열람</span>
+                        ) : (
+                          <span className="text-muted-foreground">미발송</span>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                </li>
+              );
+            })}
+            {shown.length === 0 && <li className="rounded-xl border px-3 py-8 text-center text-sm text-muted-foreground">해당하는 직원이 없어요.</li>}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-xl border md:block">
             <table className="w-full min-w-[860px] text-sm">
               <thead className="bg-neutral-50 text-left text-xs text-muted-foreground">
                 <tr>

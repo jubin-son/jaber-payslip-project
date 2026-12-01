@@ -164,11 +164,11 @@ function Summary({ cur, prev }: { cur: MonthStat; prev?: MonthStat }) {
           {prev ? `${moreLess(cur.netPay - prev.netPay, periodText(prev.period))}.` : "지난달 기록이 쌓이면 비교해서 보여드려요."}
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-3">
+      <CardContent className="grid gap-2 sm:grid-cols-3 sm:gap-4">
         {items.map((it) => (
-          <div key={it.label} className="rounded-xl bg-neutral-50 p-4">
+          <div key={it.label} className="rounded-xl bg-neutral-50 px-4 py-3 sm:p-4">
             <p className="text-sm text-muted-foreground">{it.label}</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{it.value}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums sm:text-2xl">{it.value}</p>
             {it.note && <p className="mt-1 text-sm text-neutral-600">{it.note}</p>}
           </div>
         ))}
@@ -234,20 +234,20 @@ function MonthBars({ points, curPeriod, height = "h-48" }: { points: { period: s
           ))}
         </div>
       )}
-      <ul className={`flex ${height} items-end gap-1.5 overflow-x-auto pb-1 sm:gap-2`}>
+      <ul className={`flex ${height} items-end gap-0.5 pb-1 sm:gap-2`}>
         {Array.from({ length: 12 }, (_, i) => {
           const period = `${year}-${String(i + 1).padStart(2, "0")}`;
           const pt = points.find((p) => p.period === period);
           const on = period === curPeriod;
           return (
-            <li key={period} className="flex h-full min-w-9 flex-1 flex-col items-center justify-end gap-1">
-              {pt && <span className="text-[10px] tabular-nums text-muted-foreground">{Math.round(pt.value / 10000).toLocaleString("ko-KR")}만</span>}
+            <li key={period} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 sm:min-w-9">
+              {pt && <span className={`text-[10px] tabular-nums text-muted-foreground ${on ? "" : "hidden sm:inline"}`}>{Math.round(pt.value / 10000).toLocaleString("ko-KR")}만</span>}
               <div
                 className={`w-full max-w-12 rounded-t-md ${pt ? (on ? "bg-indigo-600" : "bg-indigo-300") : "bg-neutral-100"}`}
                 style={{ height: pt ? `${Math.max((pt.value / max) * 75, 2)}%` : "2%" }}
                 title={pt?.title ?? `${i + 1}월 기록 없음`}
               />
-              <span className={`text-xs ${on ? "font-bold" : "text-muted-foreground"}`}>{i + 1}월</span>
+              <span className={`text-[11px] sm:text-xs ${on ? "font-bold" : "text-muted-foreground"}`}>{i + 1}월</span>
             </li>
           );
         })}

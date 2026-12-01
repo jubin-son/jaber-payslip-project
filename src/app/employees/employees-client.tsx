@@ -457,7 +457,7 @@ function RosterList({ roster, own, fresh }: { roster: JaberEmployee[]; own: Jabe
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <input aria-label="이름·전화번호·이메일 검색" placeholder="이름·전화번호·이메일 검색" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 text-sm sm:max-w-60" />
+          <input aria-label="이름·전화번호·이메일 검색" placeholder="이름·전화번호·이메일 검색" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-0 flex-1 basis-full rounded-lg border bg-white px-3 py-2 text-sm sm:max-w-60 sm:basis-auto" />
           <span className="text-sm text-muted-foreground">{rows.length}명</span>
           <Button variant="outline" size="sm" className="ml-auto" disabled={visiblePicked.length === 0} onClick={removePicked}>
             <Trash2 className="size-4" /> 선택 삭제{visiblePicked.length > 0 ? ` ${visiblePicked.length}명` : ""}
@@ -466,7 +466,76 @@ function RosterList({ roster, own, fresh }: { roster: JaberEmployee[]; own: Jabe
             <RotateCcw className="size-4" /> 테스트 데이터로 되돌리기
           </Button>
         </div>
-        <div className="overflow-x-auto rounded-xl border">
+        {/* 휴대폰: 직원마다 카드 한 장 */}
+        <ul className="flex flex-col gap-2 md:hidden">
+          {rows.length > 0 && (
+            <li>
+              <label className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={allPicked}
+                  ref={(el) => {
+                    if (el) el.indeterminate = visiblePicked.length > 0 && !allPicked;
+                  }}
+                  onChange={(ev) => toggleAll(ev.target.checked)}
+                  className="size-4"
+                />
+                보이는 직원 모두 선택
+              </label>
+            </li>
+          )}
+          {rows.map((e) => (
+            <li
+              key={e.memberId}
+              className={`flex flex-col gap-2 rounded-xl border p-3 text-sm ${e.memberId === editingId ? "bg-amber-50" : picked.has(e.memberId) ? "bg-neutral-100" : fresh.includes(e.memberId) ? "bg-indigo-50" : ""}`}
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  aria-label={`${e.name} 선택`}
+                  checked={picked.has(e.memberId)}
+                  onChange={(ev) => toggle(e.memberId, ev.target.checked)}
+                  className="size-4 shrink-0"
+                />
+                <span className="font-medium">{e.name}</span>
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">{e.memberId}</span>
+                {fresh.includes(e.memberId) && <span className="rounded bg-indigo-100 px-1 text-[11px] font-semibold text-indigo-700">새로 등록</span>}
+                <span className="ml-auto flex shrink-0 gap-1">
+                  <button type="button" aria-label={`${e.name} 수정`} onClick={() => setEditingId(e.memberId)} className="rounded-md p-2 text-neutral-400 hover:text-neutral-900">
+                    <Pencil className="size-4" />
+                  </button>
+                  <button type="button" aria-label={`${e.name} 삭제`} onClick={() => remove(e)} className="rounded-md p-2 text-neutral-400 hover:text-red-600">
+                    <Trash2 className="size-4" />
+                  </button>
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {e.incomeType === "사업소득" ? (
+                  <span className="rounded bg-violet-50 px-1.5 py-0.5 font-medium text-violet-700 ring-1 ring-violet-200">사업소득 3.3%</span>
+                ) : (
+                  <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-700">근로소득</span>
+                )}
+                <span className={`rounded px-1.5 py-0.5 ${e.kakaoConsent ? "bg-emerald-50 text-emerald-700" : "bg-neutral-100 text-muted-foreground"}`}>
+                  알림톡 {e.kakaoConsent ? "동의" : "미동의"}
+                </span>
+              </div>
+              <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-xs">
+                <dt className="text-muted-foreground">생년월일</dt>
+                <dd className="tabular-nums">{e.birthDate ?? "-"}</dd>
+                <dt className="text-muted-foreground">전화번호</dt>
+                <dd className="tabular-nums">{e.phone ?? "-"}</dd>
+                <dt className="text-muted-foreground">이메일</dt>
+                <dd className="break-all">{e.email ?? "-"}</dd>
+                <dt className="text-muted-foreground">주소</dt>
+                <dd>{e.address ?? "-"}</dd>
+                <dt className="text-muted-foreground">등록일</dt>
+                <dd className="tabular-nums text-muted-foreground">{e.registeredAt}</dd>
+              </dl>
+            </li>
+          ))}
+          {rows.length === 0 && <li className="rounded-xl border px-3 py-8 text-center text-sm text-muted-foreground">조건에 맞는 직원이 없어요.</li>}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-xl border md:block">
           <table className="w-full min-w-[980px] text-sm">
             <thead className="bg-neutral-50 text-left text-xs text-muted-foreground">
               <tr>
