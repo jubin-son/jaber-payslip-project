@@ -81,6 +81,10 @@ function pairUp(cur: EmployeePay[], prev: EmployeePay[]): Map<string, EmployeePa
   return pairs;
 }
 
+/** 지난달 배치에서 이 직원과 같은 사람 (같은 이름이 둘 이상이라 가릴 수 없으면 없음) */
+export const prevEmployeeOf = (cur: PayrollBatch, prev: PayrollBatch, employeeId: string): EmployeePay | undefined =>
+  pairUp(cur.employees, prev.employees).get(employeeId);
+
 /** 항목을 묶는 기준: 표준 항목으로 묶되, '기타'는 원본 이름으로 나눈다 (가불금·경조회비가 섞이지 않게) */
 const groupOf = (it: PayItem) => (it.category === "기타지급" || it.category === "기타공제" ? `${it.category}:${it.label}` : it.category);
 const nameOf = (it: PayItem) => (it.category === "기타지급" || it.category === "기타공제" ? it.label : it.category);
