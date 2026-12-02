@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, Loader2, CheckCircle2, FileQuestion, FileSpreadsheet, FileText, Info, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, Copy, Loader2, Mail, MessageSquare, CheckCircle2, FileQuestion, FileSpreadsheet, FileText, Info, Trash2, Upload, X } from "lucide-react";
 import { detectKind, readFile, type RawFile } from "@/lib/parser/read-file";
 import { extractFiles } from "@/lib/parser/extract";
 import { saveParseResult } from "@/lib/store";
 import { takePendingFiles } from "@/lib/pending-files";
-import { getOwner, rosterStore } from "@/lib/hr-store";
+import { companyOf, getOwner, rosterStore, settingsStore, useOwner } from "@/lib/hr-store";
+import { isEmail, isPhone, mailtoLink, smsLink } from "@/lib/accountant-mail";
 import { setCustomLinks } from "@/lib/parser/dictionary";
 import { Button } from "@/components/ui/button";
 
@@ -22,6 +23,9 @@ type Item = {
   size: number;
   error?: string;
 };
+
+/** 스캔한 PDF: 읽기는 끝났지만 글자가 없어 표를 하나도 못 찾은 PDF */
+const isScannedPdf = (i: Item) => i.status === "done" && i.file?.kind === "pdf" && i.file.sheets.length === 0;
 
 /** 같은 파일인지: 이름과 크기가 모두 같으면 같은 파일로 본다 */
 const fileKey = (name: string, size: number) => `${name.normalize("NFC")}::${size}`;
@@ -118,9 +122,11 @@ export function UploadClient() {
     void addFiles(fromHome);
   }, [addFiles]);
 
-  const done = items.filter((i) => i.status === "done");
+  const scanned = items.filter(isScannedPdf);
+  const done = items.filter((i) => i.status === "done" && !isScannedPdf(i));
   const reading = items.filter((i) => i.status === "reading");
-  const problems = items.filter((i) => i.status === "error" || i.status === "unsupported");
+  // 스캔 PDF도 빼야 진행한다. 그냥 넘어가면 그 파일 직원들이 말없이 빠지기 때문
+  const problems = items.filter((i) => i.status === "error" || i.status === "unsupported" || isScannedPdf(i));
   const canOrganize = done.length > 0 && reading.length === 0 && problems.length === 0;
   const blockReason =
     reading.length > 0
@@ -261,6 +267,8 @@ export function UploadClient() {
         </section>
       )}
 
+      {scanned.length > 0 && <ScanRequest names={scanned.map((s) => s.name)} />}
+
       {items.length > 0 && (
         <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-end">
           {blockReason && (
@@ -284,6 +292,106 @@ export function UploadClient() {
 
       {converting && <ConvertingDialog count={done.length} />}
     </div>
+  );
+}
+
+/** 세무사·노무사에게 보낼 재요청 메일 (확인·수정 화면의 문의 메일처럼 비즈니스 말투) */
+function scanRequest(names: string[], to: string, companyName?: string, ownerName?: string): { subject: string; body: string; sms: string } {
+  const from = companyName ? `${companyName}${ownerName ? ` ${ownerName}` : ""}` : "";
+  return {
+    subject: `${companyName ? `[${companyName}] ` : ""}급여대장 파일 재요청 (스캔본)`,
+    body: [
+      `안녕하십니까, ${to}님.`,
+      from ? `${companyName}입니다.` : "",
+      `보내 주신 급여대장(${names.join(", ")})이 스캔본(이미지)으로 되어 있어 급여명세서 프로그램에서 내용을 읽을 수 없습니다.`,
+      "번거로우시겠지만 급여 프로그램에서 내려받은 엑셀(xlsx) 파일이나 원본 PDF로 다시 보내 주실 수 있을까요?",
+      "",
+      "감사합니다.",
+      from ? `${from} 드림` : "",
+    ]
+      .filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== ""))
+      .join("\n"),
+    // 문자는 짧게: 제목·인사·서명 없이 본문만
+    sms: [
+      `${companyName ? `${companyName}입니다. ` : ""}보내 주신 급여대장(${names.join(", ")})이 스캔본이라 프로그램에서 읽을 수 없습니다.`,
+      "번거로우시겠지만 엑셀(xlsx) 파일이나 원본 PDF로 다시 보내 주실 수 있을까요? 감사합니다.",
+    ].join("\n"),
+  };
+}
+
+/** 스캔 PDF 안내: 아직 읽을 수 없으니 원본 파일을 다시 받도록 요청 문구를 복사하거나 메일로 보내게 한다 */
+function ScanRequest({ names }: { names: string[] }) {
+  const [copied, setCopied] = useState(false);
+  const owner = useOwner();
+  const settings = settingsStore.use();
+  // 어느 사업장 파일인지 읽을 수 없으니, 로그인한 사업장의 세무사·노무사 정보를 쓴다
+  const company = companyOf(settings, owner?.company.code) ?? owner?.company;
+  const writer = company?.payrollWriter === "노무사" ? "노무사" : "세무사";
+  const office = company?.payrollOffice;
+  const email = company?.payrollEmail && isEmail(company.payrollEmail) ? company.payrollEmail : "";
+  const phone = company?.payrollPhone && isPhone(company.payrollPhone) ? company.payrollPhone : "";
+  const { subject, body, sms } = scanRequest(names, office ? `${office} ${writer}` : writer, company?.name, company?.owner);
+
+  async function copy() {
+    const text = `제목: ${subject}\n\n${body}`;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      // 클립보드 권한이 막힌 브라우저(카카오톡 안 브라우저 등)는 예전 방식으로 복사한다
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand("copy");
+      ta.remove();
+    }
+    if (!ok) return; // 그래도 안 되면 아래 문구를 길게 눌러 직접 복사하면 된다
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+  return (
+    <section className="flex flex-col gap-3 rounded-3xl bg-amber-50 px-5 py-5 text-sm text-amber-900 ring-1 ring-amber-200">
+      <div className="flex items-start gap-3">
+        <FileQuestion className="mt-0.5 size-5 shrink-0" />
+        <div className="flex flex-col gap-1">
+          <p className="font-semibold">스캔한 PDF는 아직 읽지 못해요</p>
+          <p className="text-amber-800">
+            종이를 스캔하거나 사진으로 만든 PDF는 글자가 아니라 그림이라서 금액을 읽을 수 없어요. {writer}님께 엑셀이나 원본 PDF로
+            다시 받아 주세요. 아래 문구를 복사하거나 메일로 바로 보낼 수 있어요.
+          </p>
+        </div>
+      </div>
+      <div className="rounded-2xl bg-white px-4 py-3 text-neutral-800 ring-1 ring-amber-200">
+        <p className="mb-2 border-b border-neutral-100 pb-2 font-semibold">{subject}</p>
+        <p className="whitespace-pre-wrap leading-relaxed select-all">{body}</p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+        <span className="text-xs text-amber-800 sm:mr-auto">
+          {email || phone
+            ? `받는 사람: ${[email, phone].filter(Boolean).join(" · ")}`
+            : `${writer} 연락처가 없어요. 메일·문자 앱에서 받는 사람을 넣어 주세요.`}
+        </span>
+        <div className="grid grid-cols-3 gap-2 sm:flex">
+          <Button variant="outline" size="sm" onClick={() => void copy()}>
+            {copied ? <Check /> : <Copy />} {copied ? "복사했어요" : "요청 문구 복사"}
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <a href={smsLink(phone, sms)} title="컴퓨터에서는 문자 앱이 열리지 않을 수 있어요">
+              <MessageSquare /> 문자로 보내기
+            </a>
+          </Button>
+          <Button size="sm" asChild>
+            <a href={mailtoLink(email, subject, body)}>
+              <Mail /> 메일로 보내기
+            </a>
+          </Button>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -327,7 +435,7 @@ function FileRow({
 }) {
   const f = item.file;
   const kind = f?.kind ?? kindFromName(item.name);
-  const bad = item.status === "error" || item.status === "unsupported";
+  const bad = item.status === "error" || item.status === "unsupported" || isScannedPdf(item);
   const Icon = item.status === "unsupported" ? FileQuestion : kind === "pdf" ? FileText : FileSpreadsheet;
   return (
     <li className={`flex items-center gap-4 px-5 py-4 transition-colors ${bad ? "bg-red-50/70" : checked ? "bg-indigo-50/60" : "hover:bg-neutral-50"}`}>
@@ -367,7 +475,7 @@ function FileRow({
           ))}
         </span>
       </div>
-      {item.status === "done" && <CheckCircle2 className="hidden size-5 shrink-0 text-indigo-500 sm:block" aria-label="읽기 완료" />}
+      {item.status === "done" && !isScannedPdf(item) && <CheckCircle2 className="hidden size-5 shrink-0 text-indigo-500 sm:block" aria-label="읽기 완료" />}
       <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`${item.name} 삭제`}>
         <X />
       </Button>
