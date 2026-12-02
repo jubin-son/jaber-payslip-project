@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Store } from "lucide-react";
+import { useOwner } from "@/lib/hr-store";
 
 export const STEPS = [
   // AI 정리(/organize)는 화면에 보여주지 않고 '명세서 변환하기' 안에서 돈다
@@ -35,6 +36,8 @@ export function SiteHeader() {
           <span className="text-base font-semibold text-neutral-400">인사관리</span>
         </Link>
 
+        {!isHome && <CurrentBusiness />}
+
         {current ? (
           <StepNav currentNo={current.no} className="hidden md:flex" />
         ) : isHome && (
@@ -52,6 +55,22 @@ export function SiteHeader() {
         </div>
       )}
     </header>
+  );
+}
+
+/** 좁은 화면 상단: 왼쪽 메뉴를 펼치지 않아도 지금 선택된 사업장이 보이게 한다 (누르면 기본 관리) */
+function CurrentBusiness() {
+  const owner = useOwner();
+  if (!owner) return null;
+  return (
+    <Link
+      href="/settings"
+      aria-label={`지금 사업장: ${owner.company.name}`}
+      className="ml-auto flex min-w-0 items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1.5 text-sm font-bold lg:hidden"
+    >
+      <Store className="size-4 shrink-0 text-neutral-500" />
+      <span className="truncate">{owner.company.name}</span>
+    </Link>
   );
 }
 
