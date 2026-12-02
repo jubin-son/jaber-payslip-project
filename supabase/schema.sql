@@ -18,3 +18,16 @@ alter table public.shared_payslips enable row level security;
 
 -- 앱 서버의 비밀 키(service_role)에 읽기·쓰기 권한을 준다. 새 프로젝트는 자동으로 주지 않는다
 grant select, insert, update on public.shared_payslips to service_role;
+
+-- 직원이 명세서를 보다가 담당자(사업주)에게 보낸 문의
+create table if not exists public.payslip_inquiries (
+  id uuid primary key default gen_random_uuid(),
+  share_id text not null references public.shared_payslips(id) on delete cascade, -- 어느 명세서에서 보낸 문의인지
+  items text[] not null default '{}',           -- 궁금한 항목 이름 (기본급, 소득세 등)
+  message text not null default '',             -- 직원이 쓴 내용
+  created_at timestamptz not null default now()
+);
+create index if not exists payslip_inquiries_share_id_idx on public.payslip_inquiries (share_id);
+
+alter table public.payslip_inquiries enable row level security;
+grant select, insert on public.payslip_inquiries to service_role;

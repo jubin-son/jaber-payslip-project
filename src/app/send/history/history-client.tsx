@@ -10,7 +10,9 @@ import type { EmployeePay, PayrollBatch } from "@/types/payroll";
 import { rosterStore } from "@/lib/hr-store";
 import { CHANNEL_LABEL, maskEmail, maskPhone, secretNote, unsentReason, type Channel } from "../channels";
 import { recordSent, useSendState } from "../send-store";
-import { useRemoteOpens } from "@/lib/share/client";
+import { useRemoteInquiries, useRemoteOpens } from "@/lib/share/client";
+import { markInquiryDone, useInquiryState } from "../inquiry-store";
+import { Check, MessageCircleQuestion } from "lucide-react";
 
 const CHANNELS: Channel[] = ["kakao", "mail"];
 
@@ -58,6 +60,8 @@ export function HistoryClient() {
   const [resending, setResending] = useState(false);
   const roster = rosterStore.use();
   const remoteOpens = useRemoteOpens(sendState?.shares);
+  const remoteInquiries = useRemoteInquiries(sendState?.shares);
+  const local = useInquiryState(reviewed.status === "ready" ? reviewed.signature : undefined);
 
   if (reviewed.status === "loading") return <p className="text-muted-foreground">불러오는 중…</p>;
   if (reviewed.status !== "ready") {
@@ -112,6 +116,14 @@ export function HistoryClient() {
       setResending(false);
     }, 700);
   }
+  // 직원 문의: 같은 브라우저에서 보낸 것 + 다른 기기에서 보낸 것(서버). 확인 안 한 것 먼저, 그 안에서는 최근 것부터
+  const rowOf = new Map(rows.map((r) => [r.e.id, r]));
+  const inquiries = [...local.inquiries, ...(same ? remoteInquiries : [])]
+    .filter((q) => rowOf.has(q.employeeId))
+    .map((q) => ({ ...q, row: rowOf.get(q.employeeId)!, done: local.done.has(q.id) }))
+    .sort((a, b) => Number(a.done) - Number(b.done) || b.at.localeCompare(a.at));
+  const inquiryCount = (employeeId: string) => inquiries.filter((q) => q.employeeId === employeeId && !q.done).length;
+
   const rate = sentRows.length ? Math.round((openedRows.length / sentRows.length) * 100) : 0;
 
   return (
@@ -122,6 +134,8 @@ export function HistoryClient() {
         <Stat label="열람" value={`${openedRows.length}명`} sub={sentRows.length ? `열람률 ${rate}%` : "발송 후 표시돼요"} />
         <Stat label="미열람" value={`${sentRows.length - openedRows.length}명`} warn={sentRows.length - openedRows.length > 0} />
       </div>
+
+      <Inquiries list={inquiries} signature={signature} />
 
       <Card>
         <CardHeader>
@@ -151,7 +165,10 @@ export function HistoryClient() {
                 <li key={e.id} className="flex flex-col gap-2 rounded-xl border p-3 text-sm">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="font-medium">{e.name}</span>
+                      <span className="font-medium">
+                        {e.name}
+                        <InquiryBadge count={inquiryCount(e.id)} />
+                      </span>
                       <span className="text-xs text-muted-foreground">
                         {batch.companyName} · {periodText(batch.payPeriod)}
                       </span>
@@ -219,6 +236,7 @@ export function HistoryClient() {
                     </td>
                     <td className="px-3 py-2 font-medium">
                       {e.name}
+                      <InquiryBadge count={inquiryCount(e.id)} />
                       {!firstSent && <Unsent e={e} />}
                       <SecretWarn note={secretNote(e, roster)} />
                     </td>
@@ -327,5 +345,65 @@ function Stat({ label, value, sub, warn }: { label: string; value: string; sub?:
       <span className={`text-xl font-semibold tabular-nums ${warn ? "text-amber-700" : ""}`}>{value}</span>
       {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
     </div>
+  );
+}
+
+function InquiryBadge({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <a href="#inquiries" className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100">
+      <MessageCircleQuestion className="size-3" /> 문의 {count}
+    </a>
+  );
+}
+
+type InquiryItem = { id: string; items: string[]; message: string; at: string; row: Row; done: boolean };
+
+/** 직원이 명세서를 보다가 보낸 문의. 담당자가 확인하면 '확인함'으로 표시해 아래로 내린다 */
+function Inquiries({ list, signature }: { list: InquiryItem[]; signature: string }) {
+  const open = list.filter((q) => !q.done).length;
+  return (
+    <Card id="inquiries" className="scroll-mt-20">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          직원 문의
+          {open > 0 && <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">확인 안 함 {open}</span>}
+        </CardTitle>
+        <CardDescription>직원이 명세서 아래 &lsquo;급여 담당자에게 문의하기&rsquo;로 보낸 내용이에요. 답은 직원에게 따로 연락해 주세요.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {list.length === 0 ? (
+          <p className="rounded-xl bg-neutral-50 px-4 py-6 text-center text-sm text-muted-foreground">아직 온 문의가 없어요.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {list.map((q) => (
+              <li key={q.id} className={`flex flex-col gap-2 rounded-xl border p-3 text-sm ${q.done ? "bg-neutral-50 text-muted-foreground" : "bg-white"}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className={`font-medium ${q.done ? "" : "text-foreground"}`}>{q.row.e.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {q.row.batch.companyName} · {periodText(q.row.batch.payPeriod)} 명세서 · {fmtTime(q.at)}
+                    </span>
+                  </div>
+                  <Button size="sm" variant={q.done ? "ghost" : "outline"} className="shrink-0" onClick={() => markInquiryDone(signature, q.id, !q.done)}>
+                    {q.done ? "다시 표시" : <><Check className="size-4" /> 확인함</>}
+                  </Button>
+                </div>
+                {q.items.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {q.items.map((it) => (
+                      <span key={it} className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-700">
+                        {it}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {q.message && <p className="whitespace-pre-wrap break-words">{q.message}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }

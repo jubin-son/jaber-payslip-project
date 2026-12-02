@@ -69,3 +69,29 @@ export async function getOpens(ids: string[]): Promise<{ id: string; opened_at: 
   const res = await rest(`${TABLE}?id=in.(${encodeURIComponent(list)})&select=id,opened_at`);
   return (await res.json()) as { id: string; opened_at: string | null }[];
 }
+
+// ── 직원 문의 ─────────────────────────────────────────────
+
+const INQUIRY_TABLE = "payslip_inquiries";
+
+export type InquiryRow = { id: string; share_id: string; items: string[]; message: string; created_at: string };
+
+export async function addInquiry(row: Pick<InquiryRow, "share_id" | "items" | "message">) {
+  await rest(INQUIRY_TABLE, { method: "POST", body: JSON.stringify(row), prefer: "return=minimal" });
+}
+
+/** 한 명세서에서 보낸 문의 수 (너무 많이 보내지 못하게 막는 데 쓴다) */
+export async function countInquiries(shareId: string): Promise<number> {
+  const res = await rest(`${INQUIRY_TABLE}?share_id=eq.${encodeURIComponent(shareId)}&select=id`, { prefer: "count=exact" });
+  const range = res.headers.get("content-range"); // "0-2/3" 또는 "*/0"
+  const total = Number(range?.split("/")[1]);
+  return Number.isFinite(total) ? total : ((await res.json()) as unknown[]).length;
+}
+
+/** 담당자 화면용: 링크 id들로 온 문의 (최근 것부터) */
+export async function getInquiries(shareIds: string[]): Promise<InquiryRow[]> {
+  if (shareIds.length === 0) return [];
+  const list = shareIds.map((i) => `"${i.replace(/"/g, "")}"`).join(",");
+  const res = await rest(`${INQUIRY_TABLE}?share_id=in.(${encodeURIComponent(list)})&select=id,share_id,items,message,created_at&order=created_at.desc`);
+  return (await res.json()) as InquiryRow[];
+}
