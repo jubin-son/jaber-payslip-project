@@ -141,3 +141,59 @@ export function useRemoteOpens(shares: Record<string, string> | undefined): Reco
   }, [key]);
   return opens.key === key ? opens.value : {};
 }
+
+// ── 직원 문의 ─────────────────────────────────────────────
+
+/** 다른 기기에서 연 명세서에서 문의를 보낸다. secret은 명세서를 열 때 맞힌 비밀번호 */
+export async function sendRemoteInquiry(id: string, secret: string, items: string[], message: string): Promise<"ok" | "limit" | "error"> {
+  try {
+    const res = await fetch(`/api/share/${encodeURIComponent(id)}/inquiry`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret, items, message }),
+    });
+    if (res.ok) return "ok";
+    return res.status === 429 ? "limit" : "error";
+  } catch {
+    return "error";
+  }
+}
+
+export type RemoteInquiry = { id: string; employeeId: string; items: string[]; message: string; at: string };
+
+/**
+ * 담당자 화면용: 서버에 올린 명세서에 직원이 남긴 문의를 주기적으로 받아 온다.
+ * shares: 직원 id → 링크 id
+ */
+export function useRemoteInquiries(shares: Record<string, string> | undefined): RemoteInquiry[] {
+  const key = shares ? Object.entries(shares).map(([e, s]) => `${e}:${s}`).sort().join("|") : "";
+  const [state, setState] = useState<{ key: string; value: RemoteInquiry[] }>({ key: "", value: [] });
+  useEffect(() => {
+    if (!key) return;
+    const pairs = key.split("|").map((p) => p.split(":") as [string, string]);
+    const employeeOf = Object.fromEntries(pairs.map(([e, s]) => [s, e]));
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/share/inquiries?ids=${pairs.map(([, s]) => encodeURIComponent(s)).join(",")}`);
+        if (!res.ok || !alive) return;
+        const rows = (await res.json()) as { id: string; share_id: string; items: string[]; message: string; created_at: string }[];
+        setState({
+          key,
+          value: rows
+            .filter((r) => employeeOf[r.share_id])
+            .map((r) => ({ id: r.id, employeeId: employeeOf[r.share_id], items: r.items, message: r.message, at: r.created_at })),
+        });
+      } catch {
+        // 다음 주기에 다시 받아 온다
+      }
+    };
+    load();
+    const t = setInterval(load, 15000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [key]);
+  return state.key === key ? state.value : [];
+}

@@ -1,12 +1,15 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PayslipCard } from "@/app/payslips/payslip-card";
 import { recordOpened } from "@/app/send/send-store";
 import { periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import { Button } from "@/components/ui/button";
 import { rosterStore } from "@/lib/hr-store";
 import { box, IdentityGate, SecretForm } from "./identity-gate";
-import { openShare, shareExists, type SharePayload } from "@/lib/share/client";
+import { openShare, sendRemoteInquiry, shareExists, type SharePayload } from "@/lib/share/client";
+import { inquiryCountOf, recordInquiry } from "@/app/send/inquiry-store";
+import { MAX_INQUIRIES_PER_SLIP, type InquiryInput } from "@/lib/inquiry";
+import { InquiryForm, type SendResult } from "./inquiry-form";
 import type { StatementContext } from "@/lib/wage-statement";
 import type { EmployeePay, PayrollBatch } from "@/types/payroll";
 
@@ -16,18 +19,31 @@ function printAs(fileName: string) {
   window.print();
 }
 
+/** 담당자가 목록에서 여는 미리보기(?preview=1)인지 */
+function useIsPreview(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).has("preview"),
+    () => false,
+  );
+}
+
 function PayslipWithActions({
   batch,
   employee,
   signature,
   context,
+  sendInquiry,
 }: {
   batch: PayrollBatch;
   employee: EmployeePay;
   /** 같은 브라우저에서 열 때만: 열람 기록을 이 브라우저에 남긴다. 다른 기기에서 열면 서버가 기록한다 */
   signature?: string;
   context?: StatementContext;
+  /** 담당자에게 문의 보내기. 같은 브라우저면 이 브라우저에, 다른 기기면 서버에 남긴다 */
+  sendInquiry: (input: InquiryInput) => Promise<SendResult>;
 }) {
+  const preview = useIsPreview();
   const fileName = `${periodText(batch.payPeriod)} 급여명세서_${employee.name}`;
 
   // 직원이 링크로 열면 열람 시각을 남긴다. 담당자가 목록에서 여는 미리보기(?preview=1)는 직원이 본 게 아니라서 남기지 않는다.
@@ -51,6 +67,9 @@ function PayslipWithActions({
         <p className="text-xs text-muted-foreground">
           인쇄 창이 열리면 &lsquo;대상&rsquo;(프린터)을 &lsquo;PDF로 저장&rsquo;으로 골라 주세요. 파일 이름이 다르게 나오면 저장 창에서 직접 고칠 수 있어요.
         </p>
+      </div>
+      <div className="mx-auto mt-6 w-full max-w-2xl print:hidden">
+        <InquiryForm employee={employee} preview={preview} onSend={sendInquiry} />
       </div>
     </>
   );
@@ -76,7 +95,16 @@ export function PayslipView({ id }: { id: string }) {
             registryBirth={roster?.find((r) => r.memberId === employee.match?.memberId)?.birthDate}
             registryPhone={roster?.find((r) => r.memberId === employee.match?.memberId)?.phone}
           >
-            <PayslipWithActions batch={batch} employee={employee} signature={reviewed.signature} />
+            <PayslipWithActions
+              batch={batch}
+              employee={employee}
+              signature={reviewed.signature}
+              sendInquiry={async (input) => {
+                if (inquiryCountOf(reviewed.signature, employee.id) >= MAX_INQUIRIES_PER_SLIP) return "limit";
+                recordInquiry(reviewed.signature, employee.id, input);
+                return "ok";
+              }}
+            />
           </IdentityGate>
         );
       }
@@ -91,6 +119,8 @@ export function PayslipView({ id }: { id: string }) {
 function RemoteView({ id }: { id: string }) {
   const [exists, setExists] = useState<boolean | null>(null);
   const [payload, setPayload] = useState<SharePayload | null>(null);
+  // 명세서를 열 때 맞힌 비밀번호. 문의를 보낼 때 서버가 본인인지 다시 확인한다
+  const [secret, setSecret] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -100,7 +130,16 @@ function RemoteView({ id }: { id: string }) {
     };
   }, [id]);
 
-  if (payload) return <PayslipWithActions batch={payload.batch} employee={payload.employee} context={payload.context} />;
+  if (payload) {
+    return (
+      <PayslipWithActions
+        batch={payload.batch}
+        employee={payload.employee}
+        context={payload.context}
+        sendInquiry={(input) => sendRemoteInquiry(id, secret, input.items, input.message)}
+      />
+    );
+  }
   if (exists === null) return <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">불러오는 중…</p>;
   if (exists) {
     return (
@@ -108,6 +147,7 @@ function RemoteView({ id }: { id: string }) {
         onSubmit={async (value) => {
           const r = await openShare(id, value);
           if (r.status === "ok") {
+            setSecret(value);
             setPayload(r.payload);
             return "ok";
           }
