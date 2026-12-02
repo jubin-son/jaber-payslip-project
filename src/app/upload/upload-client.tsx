@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, Check, Copy, Loader2, CheckCircle2, FileQuestion, FileSpreadsheet, FileText, Info, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, Copy, Loader2, Mail, CheckCircle2, FileQuestion, FileSpreadsheet, FileText, Info, Trash2, Upload, X } from "lucide-react";
 import { detectKind, readFile, type RawFile } from "@/lib/parser/read-file";
 import { extractFiles } from "@/lib/parser/extract";
 import { saveParseResult } from "@/lib/store";
 import { takePendingFiles } from "@/lib/pending-files";
-import { getOwner, rosterStore } from "@/lib/hr-store";
+import { companyOf, getOwner, rosterStore, settingsStore, useOwner } from "@/lib/hr-store";
+import { isEmail, mailtoLink } from "@/lib/accountant-mail";
 import { setCustomLinks } from "@/lib/parser/dictionary";
 import { Button } from "@/components/ui/button";
 
@@ -294,29 +295,45 @@ export function UploadClient() {
   );
 }
 
-/** 세무사·노무사에게 보낼 재요청 문구 */
-function scanRequestText(names: string[]): string {
-  return [
-    "안녕하세요.",
-    "",
-    `보내 주신 급여대장(${names.join(", ")})이 스캔본(이미지)으로 되어 있어 급여명세서 프로그램에서 내용을 읽을 수 없습니다.`,
-    "번거로우시겠지만 급여 프로그램에서 내려받은 엑셀(xlsx) 파일이나 원본 PDF로 다시 보내 주실 수 있을까요?",
-    "",
-    "감사합니다.",
-  ].join("\n");
+/** 세무사·노무사에게 보낼 재요청 메일 (확인·수정 화면의 문의 메일처럼 비즈니스 말투) */
+function scanRequest(names: string[], to: string, companyName?: string, ownerName?: string): { subject: string; body: string } {
+  const from = companyName ? `${companyName}${ownerName ? ` ${ownerName}` : ""}` : "";
+  return {
+    subject: `${companyName ? `[${companyName}] ` : ""}급여대장 파일 재요청 (스캔본)`,
+    body: [
+      `안녕하십니까, ${to}님.`,
+      from ? `${companyName}입니다.` : "",
+      `보내 주신 급여대장(${names.join(", ")})이 스캔본(이미지)으로 되어 있어 급여명세서 프로그램에서 내용을 읽을 수 없습니다.`,
+      "번거로우시겠지만 급여 프로그램에서 내려받은 엑셀(xlsx) 파일이나 원본 PDF로 다시 보내 주실 수 있을까요?",
+      "",
+      "감사합니다.",
+      from ? `${from} 드림` : "",
+    ]
+      .filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== ""))
+      .join("\n"),
+  };
 }
 
-/** 스캔 PDF 안내: 아직 읽을 수 없으니 원본 파일을 다시 받도록 요청 문구를 복사하게 한다 */
+/** 스캔 PDF 안내: 아직 읽을 수 없으니 원본 파일을 다시 받도록 요청 문구를 복사하거나 메일로 보내게 한다 */
 function ScanRequest({ names }: { names: string[] }) {
   const [copied, setCopied] = useState(false);
-  const text = scanRequestText(names);
+  const owner = useOwner();
+  const settings = settingsStore.use();
+  // 어느 사업장 파일인지 읽을 수 없으니, 로그인한 사업장의 세무사·노무사 정보를 쓴다
+  const company = companyOf(settings, owner?.company.code) ?? owner?.company;
+  const writer = company?.payrollWriter === "노무사" ? "노무사" : "세무사";
+  const office = company?.payrollOffice;
+  const email = company?.payrollEmail && isEmail(company.payrollEmail) ? company.payrollEmail : "";
+  const { subject, body } = scanRequest(names, office ? `${office} ${writer}` : writer, company?.name, company?.owner);
+
   async function copy() {
+    const text = `제목: ${subject}\n\n${body}`;
     let ok = false;
     try {
       await navigator.clipboard.writeText(text);
       ok = true;
     } catch {
-      // 클립보드 권한이 막힌 브라우저(앱 안 브라우저 등)는 예전 방식으로 복사한다
+      // 클립보드 권한이 막힌 브라우저(카카오톡 안 브라우저 등)는 예전 방식으로 복사한다
       const ta = document.createElement("textarea");
       ta.value = text;
       ta.style.position = "fixed";
@@ -337,16 +354,29 @@ function ScanRequest({ names }: { names: string[] }) {
         <div className="flex flex-col gap-1">
           <p className="font-semibold">스캔한 PDF는 아직 읽지 못해요</p>
           <p className="text-amber-800">
-            종이를 스캔하거나 사진으로 만든 PDF는 글자가 아니라 그림이라서 금액을 읽을 수 없어요. 세무사·노무사님께 엑셀이나 원본
-            PDF로 다시 받아 주세요. 아래 문구를 복사해서 보내면 돼요.
+            종이를 스캔하거나 사진으로 만든 PDF는 글자가 아니라 그림이라서 금액을 읽을 수 없어요. {writer}님께 엑셀이나 원본 PDF로
+            다시 받아 주세요. 아래 문구를 복사하거나 메일로 바로 보낼 수 있어요.
           </p>
         </div>
       </div>
-      <pre className="whitespace-pre-wrap rounded-2xl bg-white px-4 py-3 font-sans text-neutral-800 ring-1 ring-amber-200 select-all">{text}</pre>
-      <div className="flex justify-end">
-        <Button variant="outline" size="sm" onClick={() => void copy()}>
-          {copied ? <Check /> : <Copy />} {copied ? "복사했어요" : "요청 문구 복사"}
-        </Button>
+      <div className="rounded-2xl bg-white px-4 py-3 text-neutral-800 ring-1 ring-amber-200">
+        <p className="mb-2 border-b border-neutral-100 pb-2 font-semibold">{subject}</p>
+        <p className="whitespace-pre-wrap leading-relaxed select-all">{body}</p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+        <span className="text-xs text-amber-800 sm:mr-auto">
+          {email ? `받는 사람: ${email}` : `${writer} 메일 주소가 없어요. 메일 앱에서 받는 사람을 넣어 주세요.`}
+        </span>
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+          <Button variant="outline" size="sm" onClick={() => void copy()}>
+            {copied ? <Check /> : <Copy />} {copied ? "복사했어요" : "요청 문구 복사"}
+          </Button>
+          <Button size="sm" asChild>
+            <a href={mailtoLink(email, subject, body)}>
+              <Mail /> 메일로 보내기
+            </a>
+          </Button>
+        </div>
       </div>
     </section>
   );
