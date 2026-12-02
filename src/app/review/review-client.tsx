@@ -33,6 +33,9 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { AlertTriangle, CheckCircle2, Copy, Lightbulb, Mail, MessageSquare, Phone, Send, X } from "lucide-react";
 import { buildInquiry, inquiryEmployees, isEmail, isPhone, mailtoLink, smsLink, telLink } from "@/lib/accountant-mail";
 import { companyOf, settingsStore, updateBusiness, useOwner } from "@/lib/hr-store";
+import { useArchive } from "@/lib/archive-store";
+import { compareMonths, findPrevBatch, prevPeriodOf, type DiffNote, type MonthDiff } from "@/lib/month-diff";
+import { CalendarClock } from "lucide-react";
 
 // ---------- 작은 도우미 ----------
 
@@ -182,6 +185,14 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
   const activeMonth = batch?.payPeriod;
   const monthBatches = batches.map((b, bi) => ({ b, bi })).filter(({ b }) => b.payPeriod === activeMonth);
   const everyone = monthBatches.flatMap(({ b }) => b.employees);
+
+  /** 지난달과 다른 점: 고른 월의 사업장마다 같이 올린 파일이나 월별 명세서 기록에서 지난달을 찾아 비교한다 */
+  const archived = (useArchive() ?? []).map((a) => a.batch);
+  const diffs = monthBatches.flatMap(({ b, bi }) => {
+    const prev = findPrevBatch(b, batches, archived);
+    return prev ? [{ b, bi, diff: compareMonths(b, prev) }] : [];
+  });
+  const notesOf = (id: string): DiffNote[] => diffs.flatMap(({ diff }) => diff.employees.find((x) => x.employeeId === id)?.notes ?? []);
 
   /** 다른 월을 고르면 그 월의 첫 사업장·첫 직원으로 옮긴다 */
   function selectMonth(period: string) {
@@ -368,6 +379,9 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
       {/* 숫자 오류 의심 내역 */}
       <SuspectBanner batches={batches} onPick={selectEmployee} />
 
+      {/* 지난달과 달라진 점 (경고만, 발송은 막지 않음) */}
+      <MonthDiffBanner month={activeMonth} diffs={diffs} onPick={selectEmployee} />
+
       <div className="grid items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
         {/* 왼쪽: 인식한 임직원 목록 */}
         <aside className="flex flex-col gap-3 lg:sticky lg:top-24">
@@ -398,6 +412,14 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
                         <span aria-hidden className={`size-2 shrink-0 rounded-full ${lv ? LEVEL_STYLE[lv].dot : "bg-transparent"}`} />
                         <span className="truncate font-medium">{e.name}</span>
                         {editsOf(e) > 0 && <EditedTag>수정</EditedTag>}
+                        {notesOf(e.id).some((n) => n.level === "warning") && (
+                          <span
+                            title="지난달과 달라진 점이 있어요"
+                            className={`shrink-0 rounded px-1 text-[10px] font-semibold ${active ? "bg-amber-400/20 text-amber-200" : "bg-amber-100 text-amber-800"}`}
+                          >
+                            변동
+                          </span>
+                        )}
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         <span className={`text-xs tabular-nums ${active ? "text-neutral-300" : "text-muted-foreground"}`}>{won(e.netPay)}</span>
@@ -429,6 +451,7 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
             </span>
           </div>
           {batch.issues.length > 0 && <IssueList issues={batch.issues} />}
+          {notesOf(selected.id).length > 0 && <EmployeeDiffBox notes={notesOf(selected.id)} />}
 
           <EmployeeDetail
             key={selected.id}
@@ -535,6 +558,126 @@ function MonthTabs({
       </div>
       <p className="px-1 text-xs text-muted-foreground">직원에게 지급하는 금액의 합이에요. 회사가 따로 내는 4대보험 사업주 부담분은 포함되지 않아요.</p>
     </section>
+  );
+}
+
+// ---------- 지난달과 달라진 점 ----------
+
+const DIFF_DOT: Record<DiffNote["level"], string> = { warning: "bg-amber-500", info: "bg-sky-400" };
+
+/** 고른 월의 모든 사업장에서 지난달과 달라진 점. 확인 필요는 펼쳐 두고, 참고는 접어 둔다 */
+function MonthDiffBanner({
+  month,
+  diffs,
+  onPick,
+}: {
+  month?: string;
+  diffs: { b: PayrollBatch; bi: number; diff: MonthDiff }[];
+  onPick: (batchIndex: number, id: string) => void;
+}) {
+  if (!month) return null;
+  const prevMonth = fmtMonth(prevPeriodOf(month));
+  if (diffs.length === 0) {
+    return (
+      <p className="flex items-center gap-2 rounded-2xl bg-neutral-100 px-5 py-3 text-sm text-neutral-600">
+        <CalendarClock className="size-4 shrink-0" />
+        {prevMonth} 명세서 기록이 없어서 지난달과 비교하지 않았어요. 이번 달 명세서를 만들어 두면 다음 달부터 달라진 점을 알려 드려요.
+      </p>
+    );
+  }
+
+  type Row = { key: string; bi: number; id?: string; name: string; company: string; note: DiffNote };
+  const rows: Row[] = diffs.flatMap(({ b, bi, diff }) => [
+    ...diff.left.map((l, n) => ({
+      key: `${b.id}-left-${n}`,
+      bi,
+      name: l.name,
+      company: b.companyName,
+      note: {
+        level: "warning" as const,
+        text: `${fmtMonth(diff.prevPeriod)}에 있던 직원이 이번 달 급여대장에 없어요. 퇴사했다면 4대보험 상실 신고를, 아니라면 급여대장에서 빠지지 않았는지 확인하세요.`,
+      },
+    })),
+    ...diff.employees.flatMap((x) => x.notes.map((note, n) => ({ key: `${x.employeeId}-${n}`, bi, id: x.employeeId, name: x.name, company: b.companyName, note }))),
+  ]);
+  const warnings = rows.filter((r) => r.note.level === "warning");
+  const infos = rows.filter((r) => r.note.level === "info");
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-5 py-3 text-sm font-medium text-emerald-800">
+        <CheckCircle2 className="size-4 shrink-0" />
+        {prevMonth}과 비교해 달라진 점이 없어요. 직원·항목·금액이 지난달과 같아요.
+      </div>
+    );
+  }
+
+  const list = (items: Row[]) => (
+    <ul className="mt-2 flex flex-col gap-1">
+      {items.map((r) => (
+        <li key={r.key}>
+          <button
+            type="button"
+            disabled={!r.id}
+            onClick={() => r.id && onPick(r.bi, r.id)}
+            className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left enabled:hover:bg-amber-100/70"
+          >
+            <span aria-hidden className={`mt-1.5 size-2 shrink-0 self-start rounded-full ${DIFF_DOT[r.note.level]}`} />
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold">{r.name}</span>
+              {diffs.length > 1 && <span className="ml-1.5 text-xs text-amber-800/70">{r.company}</span>}
+              <span className="block sm:ml-2 sm:inline">{r.note.text}</span>
+            </span>
+            {r.id && <span className="shrink-0 text-xs underline underline-offset-2">확인하기</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <section aria-label="지난달과 달라진 점" className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-950">
+      <h2 className="flex flex-wrap items-center gap-x-2 font-bold">
+        <CalendarClock className="size-4 shrink-0" />
+        {prevMonth}과 달라진 점
+        <span className="text-xs font-medium text-amber-800">
+          확인 필요 {warnings.length}건 · 참고 {infos.length}건
+        </span>
+      </h2>
+      <p className="mt-1 text-xs text-amber-800/90">계산은 맞지만 한 번 볼 만한 변화예요. 명세서 만들기와 발송은 막지 않아요.</p>
+      {warnings.length > 0 && list(warnings)}
+      {infos.length > 0 &&
+        (warnings.length > 0 ? (
+          <details className="mt-2">
+            <summary className="cursor-pointer text-xs font-medium text-amber-800">참고 {infos.length}건 더 보기 (상여·입사·가불금 등)</summary>
+            {list(infos)}
+          </details>
+        ) : (
+          list(infos)
+        ))}
+    </section>
+  );
+}
+
+/** 고른 직원의 지난달과 달라진 점 */
+function EmployeeDiffBox({ notes }: { notes: DiffNote[] }) {
+  return (
+    <div className="flex flex-col gap-1.5 rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm">
+      <p className="flex items-center gap-1.5 font-semibold text-amber-900">
+        <CalendarClock className="size-4" /> 지난달과 달라진 점
+      </p>
+      <ul className="flex flex-col gap-1">
+        {notes.map((n, i) => (
+          <li key={i} className="flex items-baseline gap-2">
+            <span aria-hidden className={`mt-1.5 size-2 shrink-0 self-start rounded-full ${DIFF_DOT[n.level]}`} />
+            <span>
+              <span className="mr-1 text-xs font-semibold text-amber-800">{n.level === "warning" ? "확인 필요" : "참고"}</span>
+              {n.text}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
