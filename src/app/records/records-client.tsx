@@ -129,6 +129,9 @@ export function RecordsClient() {
               <span className="text-xs text-muted-foreground">
                 사장님 보관용이에요. 모든 직원의 급여가 담겨 있으니 직원에게 보내지 마세요.
               </span>
+              <span className="w-full text-xs text-muted-foreground">
+                인쇄 창이 뜨면 &lsquo;PDF로 저장&rsquo;을 골라 주세요. (Chrome은 &lsquo;대상&rsquo;, Safari는 아래 &lsquo;PDF&rsquo; 버튼)
+              </span>
             </div>
             <Button
               variant="ghost"
