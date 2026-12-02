@@ -1,10 +1,11 @@
-// 지난달과 다른 점 경고를 여러 달 급여대장으로 확인하는 스크립트.
+// 지난달과 다른 점 경고와 4대보험 신고 할 일을 여러 달 급여대장으로 확인하는 스크립트.
 // 사용법: npx tsx scripts/check-month-diff.ts <월별 급여대장 폴더>
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readBytesAsync } from "../src/lib/parser/read-file";
 import { extractFiles } from "../src/lib/parser/extract";
 import { compareMonths, findPrevBatch } from "../src/lib/month-diff";
+import { insuranceTasks } from "../src/lib/insurance-tasks";
 
 async function main() {
   const dir = process.argv[2];
@@ -23,6 +24,8 @@ async function main() {
     for (const l of d.left) console.log(`   [빠진 직원] ${l.name}`);
     for (const e of d.employees) for (const n of e.notes) console.log(`   ${e.name} ${n.level === "warning" ? "확인" : "참고"}: ${n.text}`);
   }
+  console.log("\n■ 4대보험 신고 할 일");
+  for (const t of insuranceTasks(batches)) console.log(`   ${t.kind} ${t.name} (${t.companyName}) ${t.deadline}까지 — ${t.reason}`);
 }
 
 void main();

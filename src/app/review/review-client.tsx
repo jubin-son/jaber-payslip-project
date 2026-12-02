@@ -655,6 +655,15 @@ function MonthDiffBanner({
         ) : (
           list(infos)
         ))}
+      {rows.some((r) => r.note.text.includes("4대보험")) && (
+        <p className="mt-3 border-t border-amber-200 pt-2 text-xs text-amber-900">
+          입사·퇴사한 직원은 명세서로 변환하면{" "}
+          <Link href="/insurance" className="font-semibold underline underline-offset-2">
+            4대보험 신고 할 일
+          </Link>
+          에 신고 기한과 함께 모여요.
+        </p>
+      )}
     </section>
   );
 }
