@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, Check, Copy, Loader2, Mail, CheckCircle2, FileQuestion, FileSpreadsheet, FileText, Info, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, Copy, Loader2, Mail, MessageSquare, CheckCircle2, FileQuestion, FileSpreadsheet, FileText, Info, Trash2, Upload, X } from "lucide-react";
 import { detectKind, readFile, type RawFile } from "@/lib/parser/read-file";
 import { extractFiles } from "@/lib/parser/extract";
 import { saveParseResult } from "@/lib/store";
 import { takePendingFiles } from "@/lib/pending-files";
 import { companyOf, getOwner, rosterStore, settingsStore, useOwner } from "@/lib/hr-store";
-import { isEmail, mailtoLink } from "@/lib/accountant-mail";
+import { isEmail, isPhone, mailtoLink, smsLink } from "@/lib/accountant-mail";
 import { setCustomLinks } from "@/lib/parser/dictionary";
 import { Button } from "@/components/ui/button";
 
@@ -296,7 +296,7 @@ export function UploadClient() {
 }
 
 /** 세무사·노무사에게 보낼 재요청 메일 (확인·수정 화면의 문의 메일처럼 비즈니스 말투) */
-function scanRequest(names: string[], to: string, companyName?: string, ownerName?: string): { subject: string; body: string } {
+function scanRequest(names: string[], to: string, companyName?: string, ownerName?: string): { subject: string; body: string; sms: string } {
   const from = companyName ? `${companyName}${ownerName ? ` ${ownerName}` : ""}` : "";
   return {
     subject: `${companyName ? `[${companyName}] ` : ""}급여대장 파일 재요청 (스캔본)`,
@@ -311,6 +311,11 @@ function scanRequest(names: string[], to: string, companyName?: string, ownerNam
     ]
       .filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== ""))
       .join("\n"),
+    // 문자는 짧게: 제목·인사·서명 없이 본문만
+    sms: [
+      `${companyName ? `${companyName}입니다. ` : ""}보내 주신 급여대장(${names.join(", ")})이 스캔본이라 프로그램에서 읽을 수 없습니다.`,
+      "번거로우시겠지만 엑셀(xlsx) 파일이나 원본 PDF로 다시 보내 주실 수 있을까요? 감사합니다.",
+    ].join("\n"),
   };
 }
 
@@ -324,7 +329,8 @@ function ScanRequest({ names }: { names: string[] }) {
   const writer = company?.payrollWriter === "노무사" ? "노무사" : "세무사";
   const office = company?.payrollOffice;
   const email = company?.payrollEmail && isEmail(company.payrollEmail) ? company.payrollEmail : "";
-  const { subject, body } = scanRequest(names, office ? `${office} ${writer}` : writer, company?.name, company?.owner);
+  const phone = company?.payrollPhone && isPhone(company.payrollPhone) ? company.payrollPhone : "";
+  const { subject, body, sms } = scanRequest(names, office ? `${office} ${writer}` : writer, company?.name, company?.owner);
 
   async function copy() {
     const text = `제목: ${subject}\n\n${body}`;
@@ -365,11 +371,18 @@ function ScanRequest({ names }: { names: string[] }) {
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
         <span className="text-xs text-amber-800 sm:mr-auto">
-          {email ? `받는 사람: ${email}` : `${writer} 메일 주소가 없어요. 메일 앱에서 받는 사람을 넣어 주세요.`}
+          {email || phone
+            ? `받는 사람: ${[email, phone].filter(Boolean).join(" · ")}`
+            : `${writer} 연락처가 없어요. 메일·문자 앱에서 받는 사람을 넣어 주세요.`}
         </span>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
+        <div className="grid grid-cols-3 gap-2 sm:flex">
           <Button variant="outline" size="sm" onClick={() => void copy()}>
             {copied ? <Check /> : <Copy />} {copied ? "복사했어요" : "요청 문구 복사"}
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <a href={smsLink(phone, sms)} title="컴퓨터에서는 문자 앱이 열리지 않을 수 있어요">
+              <MessageSquare /> 문자로 보내기
+            </a>
           </Button>
           <Button size="sm" asChild>
             <a href={mailtoLink(email, subject, body)}>
