@@ -31,7 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertTriangle, CheckCircle2, Copy, Lightbulb, Mail, MessageSquare, Phone, Send, X } from "lucide-react";
-import { buildInquiry, inquiryEmployees, isEmail, isPhone, mailtoLink, smsLink, telLink } from "@/lib/accountant-mail";
+import { buildInquiry, inquiryEmployees, isTaxFreeWarning, isEmail, isPhone, mailtoLink, smsLink, telLink } from "@/lib/accountant-mail";
 import { companyOf, settingsStore, updateBusiness, useOwner } from "@/lib/hr-store";
 import { useArchive } from "@/lib/archive-store";
 import { compareMonths, findPrevBatch, prevPeriodOf, type DiffNote, type MonthDiff } from "@/lib/month-diff";
@@ -695,15 +695,63 @@ function SuspectBanner({ batches, onPick }: { batches: PayrollBatch[]; onPick: (
         .map((i, n) => ({ key: `${e.id}-${i.code}-${n}`, bi, e, b, i, guess: cases.find((c) => c.field === i.field)?.hints[0] }));
     }),
   );
+  const taxRows = batches.flatMap((b, bi) =>
+    b.employees.flatMap((e) => e.issues.filter(isTaxFreeWarning).map((i, n) => ({ key: `${e.id}-tax-${n}`, bi, e, b, i }))),
+  );
+  // 숫자 오류가 있는 사업장은 아래 빨간 칸의 문의 하나에 비과세 내용도 같이 담긴다
+  const numberBatches = new Set(rows.map((r) => r.b));
+  const taxOnly = batches.filter((b) => !numberBatches.has(b) && taxRows.some((r) => r.b === b));
+  const taxBox = taxRows.length > 0 && (
+    <section aria-label="비과세 한도 확인" className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+      <h2 className="flex items-center gap-2 font-bold">
+        <AlertTriangle className="size-4 shrink-0" />
+        비과세 한도를 넘는 항목 {taxRows.length}건
+      </h2>
+      <ul className="mt-2 flex flex-col gap-1">
+        {taxRows.map(({ key, bi, e, b, i }) => (
+          <li key={key}>
+            <button
+              type="button"
+              onClick={() => onPick(bi, e.id)}
+              className="flex w-full flex-wrap items-baseline gap-x-2 rounded-lg px-2 py-1 text-left hover:bg-amber-100"
+            >
+              <span className="font-semibold">{e.name}</span>
+              <span className="text-xs text-amber-700">{b.companyName}</span>
+              <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">{i.message}</span>
+              <span className="shrink-0 text-xs underline underline-offset-2">확인하기</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-col gap-2 border-t border-amber-200 pt-3">
+        <p className="text-xs">
+          {taxOnly.length > 0
+            ? "세금 처리가 이미 맞게 됐을 수도 있어요. 걱정되면 급여대장을 만들어 준 곳에 확인을 부탁해 보세요. 문자·메일 내용은 자동으로 써 드려요."
+            : "위 빨간 칸의 문의 내용에 이 항목도 같이 담겨요."}
+        </p>
+        {taxOnly.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {taxOnly.map((b) => (
+              <InquiryButton key={b.id} batch={b} tone="amber" />
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
   if (rows.length === 0) {
     return (
+      <>
       <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-5 py-3 text-sm font-medium text-emerald-800">
         <CheckCircle2 className="size-4 shrink-0" />
         숫자 오류가 의심되는 내역이 없어요. 합계와 실지급액이 모두 맞아요.
       </div>
+      {taxBox}
+      </>
     );
   }
   return (
+    <>
     <section aria-label="숫자 오류 의심 내역" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-900">
       <h2 className="flex items-center gap-2 font-bold">
         <AlertTriangle className="size-4 shrink-0" />
@@ -737,20 +785,22 @@ function SuspectBanner({ batches, onPick }: { batches: PayrollBatch[]; onPick: (
         <p className="text-xs text-red-800/90">숫자가 왜 틀렸는지 잘 모르겠다면, 급여대장을 만들어 준 곳에 물어보세요. 문의 메일은 자동으로 써 드려요.</p>
         <div className="flex flex-wrap gap-2">
           {batches
-            .filter((b) => inquiryEmployees(b).length > 0)
+            .filter((b) => numberBatches.has(b) || (!taxOnly.includes(b) && inquiryEmployees(b).length > 0))
             .map((b) => (
               <InquiryButton key={b.id} batch={b} />
             ))}
         </div>
       </div>
     </section>
+    {taxBox}
+    </>
   );
 }
 
 // ---------- 세무사 문의 메일 ----------
 
 /** 사업장(귀속월)별 '세무사에게 문의하기' 버튼과, 메일 내용을 보고 고칠 수 있는 창 */
-function InquiryButton({ batch }: { batch: PayrollBatch }) {
+function InquiryButton({ batch, tone = "red" }: { batch: PayrollBatch; tone?: "red" | "amber" }) {
   const [open, setOpen] = useState(false);
   const settings = settingsStore.use();
   const owner = useOwner();
@@ -760,7 +810,7 @@ function InquiryButton({ batch }: { batch: PayrollBatch }) {
   const n = inquiryEmployees(batch).length;
   return (
     <>
-      <Button type="button" size="sm" variant="outline" className="border-red-300 bg-white text-red-900 hover:bg-red-100" onClick={() => setOpen(true)}>
+      <Button type="button" size="sm" variant="outline" className={tone === "red" ? "border-red-300 bg-white text-red-900 hover:bg-red-100" : "border-amber-300 bg-white text-amber-900 hover:bg-amber-100"} onClick={() => setOpen(true)}>
         <Mail aria-hidden className="size-4" />
         {writer}에게 문의하기 · {batch.companyName} {fmtMonth(batch.payPeriod)} ({n}명)
       </Button>
@@ -854,7 +904,7 @@ function InquiryDialog({
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-bold">{writer}에게 문의 보내기</h2>
           <p className="text-sm text-muted-foreground">
-            어떤 직원의 어느 숫자가 이상한지 자동으로 적어 뒀어요. 내용을 읽어 보고 필요하면 고친 뒤 보내세요.
+            어떤 직원의 어느 항목을 확인해야 하는지 자동으로 적어 뒀어요. 내용을 읽어 보고 필요하면 고친 뒤 보내세요.
             직원 이름과 금액만 들어 있고, 주민번호·연락처는 들어 있지 않아요.
           </p>
         </div>

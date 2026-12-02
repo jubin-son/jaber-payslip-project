@@ -5,9 +5,12 @@ import type { EmployeePay, Issue, PayrollBatch } from "@/types/payroll";
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const sum = (xs: { amount: number }[]) => xs.reduce((a, b) => a + b.amount, 0);
 
-/** 문의에 넣을 안내: 오류와 숫자 확인 필요(경고). 참고(info)는 뺀다 */
+/** 비과세 한도 초과 경고. 자녀 수에 따라 정상일 수 있는 보육수당은 info라서 들어가지 않는다 */
+export const isTaxFreeWarning = (i: Issue) => i.code === "TAX_FREE_LIMIT" && i.level === "warning";
+
+/** 문의에 넣을 안내: 오류, 숫자 확인 필요, 비과세 한도 초과(경고). 참고(info)는 뺀다 */
 const NUMBER_CODES: Issue["code"][] = ["SUM_MISMATCH", "NET_MISMATCH", "RATE_OUT_OF_RANGE"];
-export const isInquiryIssue = (i: Issue) => i.level === "error" || (i.level === "warning" && NUMBER_CODES.includes(i.code));
+export const isInquiryIssue = (i: Issue) => i.level === "error" || (i.level === "warning" && NUMBER_CODES.includes(i.code)) || isTaxFreeWarning(i);
 
 export function inquiryEmployees(b: PayrollBatch): { e: EmployeePay; issues: Issue[] }[] {
   return b.employees
@@ -31,6 +34,7 @@ function fieldText(e: EmployeePay, field?: string): string | null {
 /** 화면용 안내 문구(~요)를 메일용 비즈니스 말투(~입니다)로 바꾼다 */
 export function formal(msg: string): string {
   return msg
+    .replace(/작성한 사무소에 확인해 주세요/g, "확인 부탁드립니다")
     .replace(/원인데 /g, "원이나 ")
     .replace(/근처라서/g, "수준이므로")
     .replace(/확인해 주세요/g, "확인 부탁드립니다")
@@ -50,10 +54,16 @@ export function buildInquiry(b: PayrollBatch, writerLabel: string, ownerName?: s
   const [y, mo] = b.payPeriod.split("-");
   const month = mo ? `${y}년 ${Number(mo)}월` : b.payPeriod;
   const rows = inquiryEmployees(b);
+  // 비과세만 있으면 '틀렸다'가 아니라 처리 확인을 부탁한다
+  const taxCount = rows.filter((r) => r.issues.some(isTaxFreeWarning)).length;
+  const numberCount = rows.filter((r) => r.issues.some((i) => !isTaxFreeWarning(i))).length;
+  const topic = numberCount === 0 ? "비과세 한도를 넘는 항목" : taxCount === 0 ? "금액이 맞지 않는 부분" : "금액이 맞지 않는 부분과 비과세 한도를 넘는 항목";
   const lines: string[] = [
     `안녕하십니까, ${writerLabel}님.`,
-    `${b.companyName}입니다. ${month} 급여대장(${b.sourceFile})으로 급여명세서를 작성하던 중 금액이 맞지 않는 부분이 있어 문의드립니다.`,
-    "아래 직원의 내역이 맞는지 확인해 주시고, 수정이 필요한 경우 회신 부탁드립니다.",
+    `${b.companyName}입니다. ${month} 급여대장(${b.sourceFile})으로 급여명세서를 작성하던 중 ${topic}이 있어 문의드립니다.`,
+    numberCount === 0
+      ? "아래 직원의 초과 금액이 과세로 처리되었는지 확인해 주시면 감사하겠습니다."
+      : "아래 직원의 내역이 맞는지 확인해 주시고, 수정이 필요한 경우 회신 부탁드립니다.",
     "",
   ];
   rows.forEach(({ e, issues }, n) => {
@@ -61,6 +71,11 @@ export function buildInquiry(b: PayrollBatch, writerLabel: string, ownerName?: s
     for (const i of issues) {
       const where = fieldText(e, i.field);
       lines.push(`  - ${formal(i.message)}${where ? ` (해당 칸: ${where})` : ""}`);
+    }
+    // 합계 비교는 숫자가 안 맞는 직원에게만 붙인다
+    if (issues.every(isTaxFreeWarning)) {
+      lines.push("");
+      return;
     }
     lines.push(
       `  · 급여대장에 적힌 값: 지급합계 ${won(e.totalEarnings)} / 공제합계 ${won(e.totalDeductions)} / 실지급액 ${won(e.netPay)}`,
