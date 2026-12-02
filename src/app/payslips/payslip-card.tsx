@@ -94,7 +94,7 @@ export function PayslipCard({
   const rule = overtimeRuleText(e, ctx);
 
   return (
-    <article className="mx-auto flex w-full max-w-2xl flex-col gap-5 break-inside-avoid rounded-2xl border bg-background p-5 shadow-sm print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
+    <article className="@container mx-auto flex w-full max-w-2xl flex-col gap-5 break-inside-avoid rounded-2xl border bg-background p-5 shadow-sm print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
       <header className="flex flex-col gap-1">
         <p className="text-sm text-muted-foreground">{batch.companyName}</p>
         <h2 className="text-xl font-semibold">{periodText(batch.payPeriod)} {docTitle}</h2>
@@ -117,8 +117,8 @@ export function PayslipCard({
         <span className="text-2xl font-semibold tabular-nums">{won(e.netPay)}</span>
       </div>
 
-      {/* 넓은 화면은 지급 왼쪽·공제 오른쪽, 휴대폰은 지급 아래에 공제 */}
-      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 sm:gap-5 print:grid-cols-2">
+      {/* 명세서 칸이 넓으면 지급 왼쪽·공제 오른쪽, 좁으면(휴대폰·나란히 보기) 지급 아래에 공제. 화면이 아니라 칸 너비로 정한다 */}
+      <div className="grid grid-cols-1 items-start gap-4 @sm:grid-cols-2 @sm:gap-5 print:grid-cols-2">
         <Rows title="지급 내역" items={e.earnings} total={e.totalEarnings} totalLabel="지급 합계" methodOf={(it) => calcMethodOf(it, e, ctx)} />
         <Rows title="공제 내역" items={e.deductions} total={e.totalDeductions} totalLabel="공제 합계" />
       </div>

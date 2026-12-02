@@ -6,6 +6,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PayslipCard } from "@/app/payslips/payslip-card";
+import { CompareView } from "./compare-view";
+import { prevEmployeeOf, prevPeriodOf, sameCompany } from "@/lib/month-diff";
 import { periodText, won } from "@/app/payslips/use-reviewed";
 import { removeArchived, useArchive, type ArchivedPayslips } from "@/lib/archive-store";
 
@@ -19,6 +21,7 @@ export function RecordsClient() {
   const [key, setKey] = useState<string | null>(null);
   const [empId, setEmpId] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [compare, setCompare] = useState(false);
 
   if (archive === null) return <p className="text-muted-foreground">불러오는 중…</p>;
   if (archive.length === 0) {
@@ -45,6 +48,12 @@ export function RecordsClient() {
   const keyword = q.trim();
   const employees = cur.batch.employees.filter((e) => !keyword || e.name.includes(keyword));
   const selected = employees.find((e) => e.id === empId) ?? employees[0] ?? null;
+
+  // 나란히 비교: 같은 사업장의 바로 지난달 기록에서 같은 직원을 찾는다
+  const prevPeriod = prevPeriodOf(cur.batch.payPeriod);
+  const prevBatch = archive.find((a) => a.batch.payPeriod === prevPeriod && sameCompany(a.batch, cur.batch))?.batch;
+  const prevEmployee = selected && prevBatch ? prevEmployeeOf(cur.batch, prevBatch, selected.id) : undefined;
+  const comparing = compare && !!prevEmployee;
 
   const monthTotal = (m: string) => archive.filter((a) => a.batch.payPeriod === m).reduce((n, a) => n + a.batch.employees.length, 0);
 
@@ -125,7 +134,7 @@ export function RecordsClient() {
           </CardContent>
         </Card>
 
-        <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+        <div className={`grid gap-6 ${comparing ? "" : "xl:grid-cols-[320px_1fr]"}`}>
           <div className="flex flex-col gap-2">
             <input
               type="search"
@@ -134,13 +143,13 @@ export function RecordsClient() {
               placeholder="직원 이름 검색"
               className="rounded-lg border bg-white px-3 py-2 text-sm"
             />
-            <ul className="flex flex-col gap-2">
+            <ul className={`flex gap-2 ${comparing ? "flex-row flex-wrap" : "flex-col"}`}>
               {employees.map((e) => (
                 <li key={e.id}>
                   <button
                     type="button"
                     onClick={() => setEmpId(e.id)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg border p-3 text-left ${
+                    className={`flex ${comparing ? "" : "w-full"} items-center justify-between gap-2 rounded-lg border p-3 text-left ${
                       selected?.id === e.id ? "border-foreground bg-muted" : "bg-white hover:bg-neutral-50"
                     }`}
                   >
@@ -152,11 +161,24 @@ export function RecordsClient() {
               {employees.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">해당하는 직원이 없어요.</li>}
             </ul>
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
             {selected && (
               <>
-                <p className="text-sm text-muted-foreground">저장된 명세서 · {selected.name}</p>
-                <PayslipCard batch={cur.batch} employee={selected} />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">저장된 명세서 · {selected.name}</p>
+                  {prevEmployee ? (
+                    <Button size="sm" variant={comparing ? "default" : "outline"} aria-pressed={comparing} onClick={() => setCompare(!comparing)}>
+                      {comparing ? "비교 닫기" : "지난달과 나란히 보기"}
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{periodText(prevPeriod)} 명세서가 없어 비교할 수 없어요</span>
+                  )}
+                </div>
+                {comparing && prevBatch && prevEmployee ? (
+                  <CompareView cur={cur.batch} employee={selected} prev={prevBatch} prevEmployee={prevEmployee} />
+                ) : (
+                  <PayslipCard batch={cur.batch} employee={selected} />
+                )}
               </>
             )}
           </div>
