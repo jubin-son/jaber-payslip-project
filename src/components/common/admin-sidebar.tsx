@@ -27,10 +27,11 @@ const MENU: Item[] = [
   {
     href: "/records",
     label: "급여명세서 관리",
-    on: under("/records", "/dashboard"),
+    on: under("/records", "/dashboard", "/insurance"),
     children: [
       { href: "/records", label: "월별 명세서 기록", on: (p: string) => under("/records")(p) },
       { href: "/dashboard", label: "월별 대시보드", on: (p: string) => under("/dashboard")(p) },
+      { href: "/insurance", label: "4대보험 신고 할 일", on: (p: string) => under("/insurance")(p) },
     ],
   },
   {

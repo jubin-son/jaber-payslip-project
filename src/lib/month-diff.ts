@@ -62,8 +62,8 @@ function keysOf(e: EmployeePay): string[] {
   return keys;
 }
 
-/** 지난달 직원 중 이번 달 직원과 같은 사람을 찾는다 (한 사람은 한 번만 짝지음) */
-function pairUp(cur: EmployeePay[], prev: EmployeePay[]): Map<string, EmployeePay> {
+/** 지난달 직원 중 이번 달 직원과 같은 사람을 찾는다 (한 사람은 한 번만 짝지음). 이번 달 직원 id → 지난달 직원 */
+export function pairUp(cur: EmployeePay[], prev: EmployeePay[]): Map<string, EmployeePay> {
   const pairs = new Map<string, EmployeePay>();
   const used = new Set<string>();
   // 확실한 키부터 차례로 짝짓는다 (회원번호로 짝지은 사람이 이름만 같은 다른 사람과 섞이지 않게)
