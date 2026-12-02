@@ -92,7 +92,7 @@ export function DashboardClient() {
         <label className="flex items-center gap-2">
           <span className="text-muted-foreground">기준월</span>
           <select value={cur.period} onChange={(e) => setMonth(e.target.value)} className="rounded-lg border bg-white px-3 py-1.5">
-            {[...stats].reverse().map((s) => (
+            {stats.map((s) => (
               <option key={s.period} value={s.period}>
                 {periodText(s.period)}
               </option>
