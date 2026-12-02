@@ -20,7 +20,7 @@ export type MonthStat = {
   deductions: CategoryTotals;
   /** 사업장별 실지급액 합계 */
   byCompany: Record<string, { headcount: number; netPay: number }>;
-  /** 직원 이름 → 실지급액 (같은 이름이 여러 사업장이면 합산하지 않고 "이름@사업장"으로 구분) */
+  /** 직원 키(employeeKeyResolver) → 실지급액. 같은 이름이라도 사업장이 다르면 "이름@사업장"으로 구분 */
   byEmployee: Record<string, number>;
 };
 
@@ -28,12 +28,34 @@ const add = (t: CategoryTotals, k: string, n: number) => {
   t[k] = (t[k] ?? 0) + n;
 };
 
-/** 직원을 달마다 같은 사람으로 이어 붙이는 키: 사번 > 이름, 사업장 안에서만 같은 사람으로 본다 */
-export const employeeKeyOf = (company: string, e: Pick<EmployeePay, "name" | "employeeNo">) =>
-  `${e.name}${e.employeeNo ? `#${e.employeeNo}` : ""}@${company}`;
+type KeyOf = (company: string, e: Pick<EmployeePay, "name" | "employeeNo">) => string;
+
+/**
+ * 직원을 달마다 같은 사람으로 이어 붙이는 키를 만든다. 사업장 안에서 이름이 같으면 같은 사람으로 본다.
+ * 사번은 PDF처럼 안 읽히는 달이 있어서 기본으로는 쓰지 않고, 같은 사업장에 같은 이름인데 사번이 2개 이상
+ * 나올 때(동명이인)만 사번으로 나눈다. 그때도 사번이 없는 달은 이름만으로 둔다.
+ */
+export function employeeKeyResolver(archive: ArchivedPayslips[]): KeyOf {
+  const nos = new Map<string, Set<string>>();
+  for (const a of archive) {
+    for (const e of a.batch.employees) {
+      if (!e.employeeNo) continue;
+      const k = `${e.name}@${a.batch.companyName}`;
+      let s = nos.get(k);
+      if (!s) nos.set(k, (s = new Set()));
+      s.add(e.employeeNo);
+    }
+  }
+  return (company, e) => {
+    const base = `${e.name}@${company}`;
+    const split = e.employeeNo && (nos.get(base)?.size ?? 0) > 1;
+    return split ? `${e.name}#${e.employeeNo}@${company}` : base;
+  };
+}
 
 /** 기록 전체를 귀속월별로 합산한다. 결과는 오래된 달부터 */
 export function summarizeMonths(archive: ArchivedPayslips[], company?: string): MonthStat[] {
+  const keyOf = employeeKeyResolver(archive);
   const map = new Map<string, MonthStat>();
   for (const a of archive) {
     const b = a.batch;
@@ -64,7 +86,7 @@ export function summarizeMonths(archive: ArchivedPayslips[], company?: string): 
       c.netPay += e.netPay;
       for (const it of e.earnings) add(m.earnings, it.category, it.amount);
       for (const it of e.deductions) add(m.deductions, it.category, it.amount);
-      const k = employeeKeyOf(b.companyName, e);
+      const k = keyOf(b.companyName, e);
       m.byEmployee[k] = (m.byEmployee[k] ?? 0) + e.netPay;
     }
   }
@@ -146,12 +168,13 @@ export type EmployeeHistory = {
 
 /** 직원별로 달마다 급여가 어떻게 달라졌는지 (한 번이라도 기록이 있는 직원 전부, 이름순) */
 export function employeeHistories(archive: ArchivedPayslips[], company?: string): EmployeeHistory[] {
+  const keyOf = employeeKeyResolver(archive);
   const map = new Map<string, EmployeeHistory>();
   for (const a of archive) {
     const b = a.batch;
     if (company && b.companyName !== company) continue;
     for (const e of b.employees) {
-      const key = employeeKeyOf(b.companyName, e);
+      const key = keyOf(b.companyName, e);
       let h = map.get(key);
       if (!h) {
         h = { key, name: e.name, company: b.companyName, months: [] };
