@@ -4,6 +4,7 @@ import { PayslipCard } from "@/app/payslips/payslip-card";
 import { recordOpened } from "@/app/send/send-store";
 import { periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import { Button } from "@/components/ui/button";
+import { PdfHint } from "@/components/common/pdf-hint";
 import { rosterStore } from "@/lib/hr-store";
 import { box, IdentityGate, SecretForm } from "./identity-gate";
 import { openShare, sendRemoteInquiry, shareExists, type SharePayload } from "@/lib/share/client";
@@ -64,9 +65,7 @@ function PayslipWithActions({
       {/* 인쇄·PDF에는 나오지 않는 영역 */}
       <div className="mx-auto mt-4 flex w-full max-w-2xl flex-col items-center gap-2 print:hidden">
         <Button onClick={() => printAs(fileName)}>PDF로 저장</Button>
-        <p className="text-xs text-muted-foreground">
-          인쇄 창이 열리면 &lsquo;대상&rsquo;(프린터)을 &lsquo;PDF로 저장&rsquo;으로 골라 주세요. 파일 이름이 다르게 나오면 저장 창에서 직접 고칠 수 있어요.
-        </p>
+        <PdfHint desktopText="인쇄 창이 열리면 ‘대상’(프린터)을 ‘PDF로 저장’으로 골라 주세요. 파일 이름이 다르게 나오면 저장 창에서 직접 고칠 수 있어요." />
       </div>
       <div className="mx-auto mt-6 w-full max-w-2xl print:hidden">
         <InquiryForm employee={employee} preview={preview} onSend={sendInquiry} />
