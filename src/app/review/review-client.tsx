@@ -17,7 +17,8 @@ import {
   type TotalField,
 } from "./review-store";
 import { checkEmployee } from "@/lib/parser/checks";
-import { explainMismatches, hintContextOf, type HintFix, type MismatchCase } from "@/lib/parser/mismatch-hints";
+import { explainMismatches, hintContextOf, type HintContext, type HintFix, type MismatchCase } from "@/lib/parser/mismatch-hints";
+import { AiGuessBox } from "./ai-guess";
 import {
   DEDUCTION_CATEGORIES,
   EARNING_CATEGORIES,
@@ -465,6 +466,7 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
             onCategory={setItemCategory}
             onTotal={setTotal}
             cases={explainMismatches(selected, hintContextOf(batches, selected))}
+            hintCtx={hintContextOf(batches, selected)}
             onFix={applyFix}
           />
 
@@ -983,10 +985,12 @@ type DetailProps = {
   onTotal: (field: TotalField, value: number) => void;
   /** 숫자가 안 맞는 곳의 원인 추정 */
   cases: MismatchCase[];
+  /** AI 예측에 넘길 단서 (같은 직원 다른 달, 같은 달 다른 직원) */
+  hintCtx: HintContext;
   onFix: (fix: HintFix) => void;
 };
 
-function EmployeeDetail({ e, sourceFile, totalsBefore, history, onAmount, onAdd, onRemove, onCategory, onTotal, cases, onFix }: DetailProps) {
+function EmployeeDetail({ e, sourceFile, totalsBefore, history, onAmount, onAdd, onRemove, onCategory, onTotal, cases, hintCtx, onFix }: DetailProps) {
   const [focusField, setFocusField] = useState<string | null>(null);
   /** 수정 버튼을 눌렀을 때만 금액·분류를 바꿀 수 있다. 다른 직원을 고르면 key가 바뀌어 다시 보기 상태로 돌아간다 */
   const [editing, setEditing] = useState(false);
@@ -1014,6 +1018,10 @@ function EmployeeDetail({ e, sourceFile, totalsBefore, history, onAmount, onAdd,
       <CardContent className="flex flex-col gap-5">
         {e.issues.length > 0 && <IssueList issues={e.issues} onPick={setFocusField} />}
         {cases.length > 0 && <MismatchHints cases={cases} onFix={onFix} onPick={setFocusField} />}
+        {/* 숫자가 안 맞거나 요율이 이상한 직원만 AI에게 원래 금액을 짐작하게 한다 */}
+        {(cases.length > 0 || e.issues.some((i) => i.code === "RATE_OUT_OF_RANGE")) && (
+          <AiGuessBox e={e} ctx={hintCtx} cases={cases} onPick={setFocusField} />
+        )}
 
         <div className="grid gap-5 2xl:grid-cols-2">
           <ItemTable
