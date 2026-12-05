@@ -1,6 +1,6 @@
 "use client";
-// 인건비 관리(기본 관리·임직원 관리)에서 정한 값을 브라우저(localStorage)에 둔다.
-// 탭을 닫아도 남는다. 나중에 저장소(Supabase)를 붙이면 이 파일만 바꾸면 된다.
+// 인건비 관리(기본 관리·임직원 관리)에서 정한 값을 브라우저(localStorage)에 두고, 서버(Supabase)에도 저장한다(cloud-sync).
+// 다른 브라우저·기기에서 같은 사업주로 열면 같은 값이 나온다. 로그인한 사업주(ownerStore)는 이 브라우저에만 둔다.
 // 이 화면을 쓰는 사람은 자버에 가입한 사업주 본인이다. 사업장을 여러 곳 가질 수 있다.
 //   - 로그인한 사업주: 아직 로그인이 없어서 테스트용으로 사업장 16곳 중 하나를 고른다 (ownerStore = 가입한 사업장코드)
 //   - 내 사업장 목록: 가입한 사업장 + 기본 관리에서 추가한 사업장 (accountStore)
@@ -13,6 +13,8 @@ import type { HeadcountSetting } from "@/lib/wage-statement";
 import { matchJaber } from "@/lib/jaber-match";
 import { getParseResult, saveParseResult } from "@/lib/store";
 import { updateReview } from "@/app/review/review-store";
+import { loadOwner, markDirty, registerCloud } from "@/lib/cloud-sync";
+import type { CloudKey } from "@/lib/cloud-keys";
 
 export type { IncomeType };
 
@@ -41,7 +43,8 @@ export type HrSettings = { byCompany: Record<string, BusinessSettings> };
 const DEFAULT_SETTINGS: HrSettings = { byCompany: {} };
 const DEFAULT_BUSINESS: BusinessSettings = { profile: {}, itemLinks: [], headcount: "자동" };
 
-function createLocalStore<T>(key: string, initial: () => T, onWrite?: (next: T) => void) {
+/** cloud: true면 서버에도 저장한다 (key가 cloud-keys.ts 목록에 있어야 한다) */
+function createLocalStore<T>(key: string, initial: () => T, onWrite?: (next: T) => void, cloud = false) {
   let cache: T | undefined;
   const listeners = new Set<() => void>();
   function read(): T {
@@ -63,7 +66,9 @@ function createLocalStore<T>(key: string, initial: () => T, onWrite?: (next: T) 
     }
     listeners.forEach((l) => l());
     onWrite?.(next);
+    if (cloud) markDirty(key as CloudKey);
   }
+  if (cloud) registerCloud(key as CloudKey, { get: read, replace: (v) => write(v as T), reset: () => write(initial()) });
   function subscribe(l: () => void) {
     listeners.add(l);
     // 다른 탭에서 바꾼 값도 따라간다
@@ -87,20 +92,21 @@ function createLocalStore<T>(key: string, initial: () => T, onWrite?: (next: T) 
   };
 }
 
-export const settingsStore = createLocalStore<HrSettings>("jaber.hr.settings.v2", () => structuredClone(DEFAULT_SETTINGS));
+export const settingsStore = createLocalStore<HrSettings>("jaber.hr.settings.v2", () => structuredClone(DEFAULT_SETTINGS), undefined, true);
 
 /** 로그인한 사업주가 자버에 가입한 사업장코드 (로그인을 붙이기 전까지 테스트용으로 고른다) */
-export const ownerStore = createLocalStore<string>("jaber.hr.owner.v1", () => jaberCompanies[0]?.code ?? "");
+// 사업주를 바꾸면 그 사업주의 서버 값을 받아 온다
+export const ownerStore = createLocalStore<string>("jaber.hr.owner.v1", () => jaberCompanies[0]?.code ?? "", (code) => void loadOwner(code));
 
 /**
  * 사업주 한 명의 사업장 목록. 로그인 사업장코드 → 계정.
  * workplaces: 가입한 사업장을 뺀, 기본 관리에서 추가한 사업장코드 (가입한 사업장은 늘 맨 앞에 있다)
  */
 export type OwnerAccount = { workplaces: string[] };
-export const accountStore = createLocalStore<Record<string, OwnerAccount>>("jaber.hr.accounts.v1", () => ({}));
+export const accountStore = createLocalStore<Record<string, OwnerAccount>>("jaber.hr.accounts.v1", () => ({}), undefined, true);
 
 /** 자버에 없는 사업장을 사업주가 새로 등록한 것. 사업장코드는 이 화면에서 만든다(JB-9001부터) */
-export const newCompanyStore = createLocalStore<JaberCompany[]>("jaber.hr.newCompanies.v1", () => []);
+export const newCompanyStore = createLocalStore<JaberCompany[]>("jaber.hr.newCompanies.v1", () => [], undefined, true);
 
 /** 사업장코드로 사업장 원본(사업주가 고치기 전) 찾기: 자버 가입 사업장 → 새로 등록한 사업장 */
 export function baseCompany(code?: string): JaberCompany | undefined {
@@ -152,7 +158,7 @@ export function removeWorkplace(code: string) {
 
 /** 임직원 명부. 처음 열면 자버 직원연락처 69명(테스트 데이터)으로 시작한다 */
 // 명부를 고치면 이미 올려 둔 급여대장도 새 명부로 다시 매칭한다 (급여대장을 먼저 올리고 직원을 나중에 등록해도 명세서에 반영되게)
-export const rosterStore = createLocalStore<JaberEmployee[]>("jaber.hr.roster.v1", () => structuredClone(jaberEmployees), rematchSavedPayroll);
+export const rosterStore = createLocalStore<JaberEmployee[]>("jaber.hr.roster.v1", () => structuredClone(jaberEmployees), rematchSavedPayroll, true);
 
 /**
  * 탭에 저장된 급여대장(2단계 정리 결과, 3단계 확인·수정 사본)을 지금 명부로 다시 매칭한다.
