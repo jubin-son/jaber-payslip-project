@@ -651,7 +651,6 @@ function MonthDiffBanner({
       label="지난달과 달라진 점"
       icon={<CalendarClock className="size-4 shrink-0" />}
       title={`${prevMonth}과 달라진 점 ${rows.length}건`}
-      sub="계산은 맞아요. 그냥 넘어가도 명세서는 만들어져요"
     >
       <p className="text-xs text-amber-800/90">
         확인 필요 {warnings.length}건 · 참고 {infos.length}건
@@ -686,14 +685,13 @@ const FOLD_TONE = {
 
 /**
  * 확인할 내용을 한 줄로 접어 두는 상자. 처음 보는 사장님에게 글이 한꺼번에 쏟아지지 않게,
- * 제목·건수만 보이고 '자세히'를 누르면 펼쳐진다. action은 접힌 채로도 누를 수 있는 버튼이다
+ * 굵은 제목(건수)만 보이고 '자세히'를 누르면 펼쳐진다. action은 접힌 채로도 누를 수 있는 버튼이다
  */
 function FoldBox({
   tone,
   label,
   icon,
   title,
-  sub,
   action,
   children,
 }: {
@@ -701,7 +699,6 @@ function FoldBox({
   label: string;
   icon: ReactNode;
   title: string;
-  sub?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -713,7 +710,6 @@ function FoldBox({
           {icon}
           {title}
         </span>
-        {sub && <span className="text-xs opacity-80">{sub}</span>}
         <span className="ml-auto flex items-center gap-3">
           {action}
           <span className="flex items-center gap-0.5 text-xs font-medium opacity-80">
@@ -777,7 +773,6 @@ function SuspectBanner({ batches, onPick }: { batches: PayrollBatch[]; onPick: (
       label="비과세 한도 확인"
       icon={<AlertTriangle className="size-4 shrink-0" />}
       title={`세금 확인 ${taxRows.length}건`}
-      sub="비과세 한도를 넘었어요. 명세서는 그대로 만들어져요"
     >
       <ul className="flex flex-col gap-1">
         {taxRows.map(({ key, bi, e, b, i }) => (
@@ -834,7 +829,6 @@ function SuspectBanner({ batches, onPick }: { batches: PayrollBatch[]; onPick: (
       label="숫자 오류 의심 내역"
       icon={<AlertTriangle className="size-4 shrink-0" />}
       title={first ? `숫자가 안 맞는 직원 ${people}명` : `숫자를 한 번 볼 직원 ${checkPeople}명`}
-      sub={first ? `고쳐야 명세서를 만들 수 있어요${checkPeople ? ` · 한 번 볼 직원 ${checkPeople}명` : ""}` : "보통과 다른 숫자예요. 명세서는 그대로 만들어져요"}
       action={
         first && <Button
           type="button"
