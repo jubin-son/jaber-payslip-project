@@ -1,0 +1,160 @@
+"use client";
+// 사장님 화면 오른쪽 아래 '자버 도우미' 챗봇. 앱 쓰는 법과 명세서 항목 뜻을 물어볼 수 있다.
+// 대화는 이 화면에만 있고(새로고침하면 사라짐) 서버(api/chat)는 Gemini에 물어 답만 돌려준다.
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { MessageCircle, Send, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+type Turn = { role: "user" | "model"; text: string };
+
+const SUGGESTIONS = ["처음인데 뭐부터 하면 돼요?", "빨간 표시는 뭘 고치라는 거예요?", "식대 비과세가 뭐예요?", "4대보험 신고는 언제 해요?"];
+
+/** 답에 섞여 오는 **굵게**만 살리고 나머지는 글자 그대로 보여 준다 */
+function Rich({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+        part.startsWith("**") && part.endsWith("**") ? <b key={i}>{part.slice(2, -2)}</b> : <span key={i}>{part}</span>,
+      )}
+    </>
+  );
+}
+
+export function ChatWidget() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [turns, busy]);
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  const ask = async (question: string) => {
+    const q = question.trim();
+    if (!q || busy) return;
+    const next: Turn[] = [...turns, { role: "user", text: q }];
+    setTurns(next);
+    setInput("");
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: next, page: pathname }),
+      });
+      if (res.ok) {
+        const { text } = (await res.json()) as { text: string };
+        setTurns([...next, { role: "model", text }]);
+      } else {
+        setError(res.status === 501 ? "챗봇이 아직 준비되지 않았어요." : (await res.text()) || "답을 받지 못했어요. 다시 물어봐 주세요.");
+      }
+    } catch {
+      setError("인터넷 연결을 확인하고 다시 물어봐 주세요.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-indigo-700 print:hidden"
+      >
+        <MessageCircle className="size-5" /> 자버 도우미
+      </button>
+    );
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-label="자버 도우미"
+      className="fixed inset-x-3 bottom-3 z-40 flex max-h-[80vh] flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl sm:inset-x-auto sm:right-5 sm:bottom-5 sm:h-[560px] sm:w-[380px] print:hidden"
+    >
+      <header className="flex items-center justify-between border-b px-4 py-3">
+        <div>
+          <p className="font-semibold">자버 도우미</p>
+          <p className="text-xs text-muted-foreground">앱 쓰는 법, 명세서 항목 뜻을 물어보세요</p>
+        </div>
+        <Button size="icon-sm" variant="ghost" aria-label="닫기" onClick={() => setOpen(false)}>
+          <X />
+        </Button>
+      </header>
+
+      <div ref={listRef} className="flex min-h-40 flex-1 flex-col gap-3 overflow-y-auto bg-neutral-50 px-4 py-4 text-sm">
+        {turns.length === 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="text-muted-foreground">무엇이 궁금하세요?</p>
+            {SUGGESTIONS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => void ask(s)}
+                className="self-start rounded-full border bg-white px-3 py-1.5 text-left hover:border-indigo-300 hover:bg-indigo-50"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        {turns.map((t, i) => (
+          <div
+            key={i}
+            className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 leading-relaxed ${
+              t.role === "user" ? "self-end bg-indigo-600 text-white" : "self-start border bg-white"
+            }`}
+          >
+            {t.role === "model" ? <Rich text={t.text} /> : t.text}
+          </div>
+        ))}
+        {busy && <p className="self-start text-muted-foreground">생각하는 중…</p>}
+        {error && (
+          <p role="alert" className="self-start text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <form
+        className="flex items-end gap-2 border-t p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask(input);
+        }}
+      >
+        <textarea
+          ref={inputRef}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            // 한글 조합 중 Enter는 글자 확정이라 보내지 않는다
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void ask(input);
+            }
+          }}
+          rows={1}
+          maxLength={1000}
+          placeholder="질문을 입력하세요"
+          className="max-h-28 min-h-10 flex-1 resize-none rounded-xl border px-3 py-2 text-sm outline-none focus:border-indigo-400"
+        />
+        <Button type="submit" size="icon" aria-label="보내기" disabled={busy || !input.trim()}>
+          <Send />
+        </Button>
+      </form>
+      <p className="px-3 pb-2 text-[11px] text-muted-foreground">AI 답변이라 틀릴 수 있어요. 직원 이름·주민번호 같은 개인정보는 적지 마세요.</p>
+    </div>
+  );
+}
