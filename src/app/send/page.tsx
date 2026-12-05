@@ -4,10 +4,10 @@ import { SendClient } from "./send-client";
 export default function SendPage() {
   return (
     <PageShell
-      step="발송 관리"
+      step="급여명세서 작성 · 4단계"
       title="명세서 발송하기"
       width="wide"
-      description="직원마다 알림톡과 메일 중 어디로 보낼지 고르고, 받는 사람이 보게 될 안내를 미리 확인해요. 지금은 시연이라 실제로 발송되지는 않아요."
+      description="보낼 직원을 확인하고 보내기를 누르면 끝이에요. 지금은 시연이라 실제 알림톡은 가지 않아요."
     >
       <SendClient />
     </PageShell>

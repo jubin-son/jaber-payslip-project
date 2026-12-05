@@ -199,16 +199,16 @@ export function PayslipsClient() {
         여기서 여는 명세서는 담당자용 미리보기라 이 브라우저에서만 열려요. 직원이 휴대폰 등 다른 기기에서 여는 링크는 발송할 때 만들어져요.
       </p>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <Button variant="outline" asChild>
-          <Link href="/review">← 담당자 확인·수정</Link>
+          <Link href="/review">← 확인·수정</Link>
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
             <Link href="/records">급여명세서 관리</Link>
           </Button>
           <Button asChild>
-            <Link href="/send">발송 관리로 →</Link>
+            <Link href="/send">다음: 직원에게 보내기 →</Link>
           </Button>
         </div>
       </div>
