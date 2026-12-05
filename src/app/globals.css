@@ -167,10 +167,3 @@ body {
   .landing-rise, .landing-pop, .landing-nudge { animation: none; }
 }
 
-/* 월별 기록의 PDF 저장: 인쇄할 때만 명세서 묶음을 보여 주고 화면 내용은 숨긴다 */
-.print-sheets { display: none; }
-@media print {
-  body:has(> .print-sheets) > :not(.print-sheets) { display: none !important; }
-  .print-sheets { display: block; }
-  .print-sheet + .print-sheet { break-before: page; }
-}
