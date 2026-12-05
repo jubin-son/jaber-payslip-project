@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { Menu, Store, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Cloud, CloudOff, Loader2, Menu, Store, X } from "lucide-react";
+import { startCloudSync, useCloudStatus } from "@/lib/cloud-sync";
 import { jaberCompanies } from "@/lib/jaber-db";
 import { ownerStore, useOwner } from "@/lib/hr-store";
 import { STEPS, stepOf } from "./site-header";
@@ -47,6 +48,8 @@ const MENU: Item[] = [
 
 export function AdminSidebar() {
   const pathname = usePathname();
+  // 사업주 화면이 처음 뜨면 서버에 저장된 값을 받아 온다 (한 번만)
+  useEffect(() => startCloudSync(ownerStore.get()), []);
   const [open, setOpen] = useState(false);
   const [openedAt, setOpenedAt] = useState(pathname);
   // 메뉴에서 다른 화면으로 가면 휴대폰 메뉴를 닫는다
@@ -59,7 +62,10 @@ export function AdminSidebar() {
       <div className="sticky top-16 hidden w-52 shrink-0 flex-col gap-5 border-r border-neutral-100 bg-white px-4 py-8 lg:flex lg:h-[calc(100vh-4rem)]">
         <MyBusiness />
         <MenuList pathname={pathname} />
-        <OwnerSwitch />
+        <div className="flex flex-col gap-2 lg:mt-auto">
+          <CloudBadge />
+          <OwnerSwitch />
+        </div>
       </div>
       {/* 좁은 화면: 지금 메뉴 이름 + 펼치는 전체 메뉴 (작성 단계는 상단 바의 단계 이동에 나온다) */}
       <div className="border-b border-neutral-100 bg-white lg:hidden">
@@ -86,6 +92,7 @@ export function AdminSidebar() {
           <div id="mobile-menu" className="flex flex-col gap-4 border-t border-neutral-100 px-4 pb-5 pt-4">
             <MyBusiness />
             <MenuList pathname={pathname} />
+            <CloudBadge />
             <OwnerSwitch />
           </div>
         )}
@@ -173,7 +180,7 @@ function OwnerSwitch() {
   const owner = useOwner();
   if (!owner) return null;
   return (
-    <label className="flex flex-col gap-1 rounded-xl border border-dashed border-neutral-300 p-2 text-[11px] text-muted-foreground lg:mt-auto">
+    <label className="flex flex-col gap-1 rounded-xl border border-dashed border-neutral-300 p-2 text-[11px] text-muted-foreground">
       테스트: 로그인한 사업주
       <select
         value={owner.login}
@@ -187,5 +194,27 @@ function OwnerSwitch() {
         ))}
       </select>
     </label>
+  );
+}
+
+/** 서버 저장 상태. 다른 기기에서 열어도 같은 내용이 나오는지 사장님이 알 수 있게 짧게 보여 준다 */
+function CloudBadge() {
+  const st = useCloudStatus();
+  const time = st.state === "saved" ? new Date(st.at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "";
+  const view: Record<typeof st.state, { icon: React.ReactNode; text: string; tone: string }> = {
+    idle: { icon: <Cloud className="size-3.5" />, text: "저장소 연결 중…", tone: "text-neutral-400" },
+    loading: { icon: <Loader2 className="size-3.5 animate-spin" />, text: "저장된 내용 불러오는 중…", tone: "text-neutral-500" },
+    saving: { icon: <Loader2 className="size-3.5 animate-spin" />, text: "저장 중…", tone: "text-neutral-500" },
+    saved: { icon: <Cloud className="size-3.5" />, text: `저장됨 · ${time}`, tone: "text-emerald-700" },
+    off: { icon: <CloudOff className="size-3.5" />, text: "이 브라우저에만 저장돼요", tone: "text-neutral-400" },
+    missing: { icon: <CloudOff className="size-3.5" />, text: "저장소 준비가 안 됐어요 (이 브라우저에만 저장)", tone: "text-amber-700" },
+    error: { icon: <CloudOff className="size-3.5" />, text: "저장하지 못했어요. 다시 시도할게요", tone: "text-red-600" },
+  };
+  const v = view[st.state];
+  return (
+    <p role="status" className={`flex items-center gap-1.5 px-1 text-[11px] font-medium ${v.tone}`} title="다른 기기에서 같은 사업주로 열어도 같은 내용이 나와요">
+      {v.icon}
+      {v.text}
+    </p>
   );
 }
