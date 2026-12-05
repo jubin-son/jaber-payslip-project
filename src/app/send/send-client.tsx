@@ -206,7 +206,10 @@ export function SendClient() {
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+          {/* 숫자 상자 6개는 접어 두고, 아래 한 줄(보낼 예정·보낼 수 없음)만 바로 보이게 한다 */}
+          <details className="order-last text-sm">
+            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">귀속월·지급일·연락처 현황 자세히 보기</summary>
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
             <Stat label="귀속월" value={periodText(batch.payPeriod)} />
             <Stat label="지급일" value={dateText(batch.payDate)} warn={!batch.payDate} />
             <Stat label="발송 대상" value={`${ready.length}명`} sub={`직원 ${batch.employees.length}명 중`} />
@@ -218,6 +221,7 @@ export function SendClient() {
               sub={sentPeople.length > 0 ? "발송한 직원 중" : "발송 후 표시돼요"}
             />
           </dl>
+          </details>
 
           {/* 발송 대상 중 어디까지 보냈는지 */}
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -383,7 +387,9 @@ export function SendClient() {
 
                   {(() => {
                     const note = secretNote(e, roster);
-                    return note ? (
+                    // 아예 보낼 수 없는 직원은 아래 '보낼 수 없어요' 한 줄만 보여 준다 (안내가 두 겹으로 쌓이지 않게)
+                    const cantSend = !CHANNELS.some((c) => sentAt(e, c)) && !availability(e, "kakao").ok && !availability(e, "mail").ok;
+                    return note && !cantSend ? (
                       <p className={`rounded-md px-2 py-1.5 text-xs ${note.blocked ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
                         <b>열람 비밀번호 정보 없음 · </b>
                         {note.message}{" "}
@@ -439,8 +445,7 @@ export function SendClient() {
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-        시연이라 실제 알림톡·메일은 나가지 않아요. 예약 발송은 이 발송 화면을 열어 둔 동안에만 시각에 맞춰 보내져요. 발송하면 명세서가 저장소(Supabase)에 올라가서, 미리보기의 링크를 휴대폰 등 다른 기기에서 열 수 있어요.
-        직원이 열면 &lsquo;열람&rsquo;으로 표시돼요.
+          시연이라 실제 알림톡·메일은 나가지 않아요. 보내면 명세서 링크가 만들어져 휴대폰에서도 열 수 있고, 직원이 열면 &lsquo;열람&rsquo;으로 표시돼요.
         </p>
       </div>
     </div>
@@ -473,7 +478,6 @@ function MatchBadge({ e }: { e: EmployeePay }) {
   if (m.status === "ambiguous") return <Badge variant="outline">후보 {m.candidates?.length ?? 0}명</Badge>;
   return (
     <>
-      <Badge variant="secondary">자버 {m.memberId}</Badge>
       {m.kakaoConsent === false && <Badge variant="outline">알림톡 미동의</Badge>}
     </>
   );
