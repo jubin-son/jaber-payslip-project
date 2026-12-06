@@ -1,9 +1,10 @@
 "use client";
-// 급여명세서 관리: 명세서로 변환한 결과를 사업장·귀속월별로 모아 두는 저장소. 브라우저(localStorage)에 둔다.
-// 탭을 닫아도 남는다. 나중에 저장소(Supabase)를 붙이면 이 파일만 바꾸면 된다.
+// 급여명세서 관리: 명세서로 변환한 결과를 사업장·귀속월별로 모아 두는 저장소.
+// 브라우저(localStorage)에 두고 서버(Supabase)에도 저장한다(cloud-sync). 다른 기기에서 열어도 월별 기록이 나온다.
 // 같은 사업장·귀속월을 다시 변환하면 최신 내용으로 덮어쓴다 (명세서 변환 화면을 열 때마다 저장).
 import { useSyncExternalStore } from "react";
 import type { PayrollBatch } from "@/types/payroll";
+import { markDirty, registerCloud } from "@/lib/cloud-sync";
 
 export type ArchivedPayslips = {
   /** 사업장(코드 또는 이름) + 귀속월 */
@@ -39,7 +40,10 @@ function write(next: ArchivedPayslips[]) {
     // 저장이 안 돼도 이 탭 안에서는 cache로 동작한다
   }
   listeners.forEach((l) => l());
+  markDirty(KEY);
 }
+
+registerCloud(KEY, { get: read, replace: (v) => write(Array.isArray(v) ? (v as ArchivedPayslips[]) : []), reset: () => write([]) });
 
 export const archiveKeyOf = (b: Pick<PayrollBatch, "companyCode" | "companyName" | "payPeriod">) =>
   `${b.companyCode ?? b.companyName}|${b.payPeriod}`;

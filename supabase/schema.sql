@@ -31,3 +31,17 @@ create index if not exists payslip_inquiries_share_id_idx on public.payslip_inqu
 
 alter table public.payslip_inquiries enable row level security;
 grant select, insert on public.payslip_inquiries to service_role;
+
+-- 사업주 데이터 (기본 관리·임직원 명부·월별 명세서 기록·4대보험 신고 표시 등)
+-- 다른 브라우저·기기에서 열어도 같은 내용이 나오게 서버에 둔다. 사업주(가입한 사업장코드) + 항목 이름마다 한 줄.
+-- 아직 로그인이 없어서 사업장코드만 알면 읽고 쓸 수 있다(시연용). 로그인을 붙이면 owner를 로그인한 사람으로 바꾼다.
+create table if not exists public.owner_data (
+  owner text not null,                          -- 로그인한 사업주의 사업장코드 (예: JB-1001)
+  key text not null,                            -- 어떤 데이터인지 (예: jaber.archive.v1)
+  value jsonb not null,                         -- 브라우저에 있던 값 그대로
+  updated_at timestamptz not null default now(),
+  primary key (owner, key)
+);
+
+alter table public.owner_data enable row level security;
+grant select, insert, update, delete on public.owner_data to service_role;
