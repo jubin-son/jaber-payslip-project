@@ -77,6 +77,8 @@ export function DashboardClient() {
       </div>
       {/* 보기 조건 */}
       <div className="flex flex-wrap items-center gap-3 text-sm">
+        {/* 사업장이 하나뿐이면 고를 게 없어서 숨긴다 */}
+        {companies.length > 1 && (
         <label className="flex items-center gap-2">
           <span className="text-muted-foreground">사업장</span>
           <select value={sel} onChange={(e) => setCompany(e.target.value)} className="rounded-lg border bg-white px-3 py-1.5">
@@ -88,6 +90,7 @@ export function DashboardClient() {
             ))}
           </select>
         </label>
+        )}
         {tab === "all" && (
         <label className="flex items-center gap-2">
           <span className="text-muted-foreground">기준월</span>
@@ -100,7 +103,6 @@ export function DashboardClient() {
           </select>
         </label>
         )}
-        {tab === "all" && <span className="text-muted-foreground">{prev ? `${periodText(prev.period)}과 비교` : "비교할 이전 달이 아직 없어요"}</span>}
       </div>
 
       {tab === "employee" ? (
@@ -125,10 +127,6 @@ export function DashboardClient() {
       )}
       </>
       )}
-
-      <p className="text-xs text-muted-foreground">
-        명세서 변환 화면에서 오류 없는 직원만 저장돼요. 기록은 이 브라우저에 있어서, 다른 기기에서 보려면 저장소(Supabase) 연결이 필요해요.
-      </p>
     </div>
   );
 }
@@ -263,7 +261,6 @@ function Trend({ stats, curPeriod }: { stats: MonthStat[]; curPeriod: string }) 
     <Card>
       <CardHeader>
         <CardTitle>월별 실지급액 추이</CardTitle>
-        <CardDescription>달마다 직원에게 실제로 나간 금액의 합계예요. 연도를 골라 1월~12월을 볼 수 있어요.</CardDescription>
       </CardHeader>
       <CardContent>
         <MonthBars
