@@ -18,6 +18,7 @@ export const STEPS = [
 export function stepOf(pathname: string) {
   if (pathname.startsWith("/organize")) return STEPS[0];
   if (pathname.startsWith("/send/")) return undefined; // 발송 결과·재발송은 단계가 아니다
+  if (pathname.startsWith("/check")) return STEPS[1]; // 확인 결과(세무사 문의)는 2단계 안에 든다
   return STEPS.find((s) => pathname === s.href || pathname.startsWith(`${s.href}/`));
 }
 

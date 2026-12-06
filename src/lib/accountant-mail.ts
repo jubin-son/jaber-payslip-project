@@ -9,7 +9,7 @@ const sum = (xs: { amount: number }[]) => xs.reduce((a, b) => a + b.amount, 0);
 export const isTaxFreeWarning = (i: Issue) => i.code === "TAX_FREE_LIMIT" && i.level === "warning";
 
 /** 문의에 넣을 안내: 오류, 숫자 확인 필요, 비과세 한도 초과(경고). 참고(info)는 뺀다 */
-const NUMBER_CODES: Issue["code"][] = ["SUM_MISMATCH", "NET_MISMATCH", "RATE_OUT_OF_RANGE"];
+export const NUMBER_CODES: Issue["code"][] = ["SUM_MISMATCH", "NET_MISMATCH", "RATE_OUT_OF_RANGE"];
 export const isInquiryIssue = (i: Issue) => i.level === "error" || (i.level === "warning" && NUMBER_CODES.includes(i.code)) || isTaxFreeWarning(i);
 
 export function inquiryEmployees(b: PayrollBatch): { e: EmployeePay; issues: Issue[] }[] {
@@ -100,3 +100,25 @@ export function smsLink(phone: string, body: string): string {
 }
 export const telLink = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 export const isPhone = (s: string) => s.replace(/\D/g, "").length >= 8;
+
+
+/** 숫자가 안 맞아서 급여대장을 만든 곳에 물어봐야 하는 직원 (참고 수준인 info는 뺀다). 이게 없으면 확인·수정을 건너뛰고 바로 명세서로 간다 */
+export function numberProblems(b: PayrollBatch): { e: EmployeePay; issues: Issue[] }[] {
+  return b.employees
+    .map((e) => ({ e, issues: e.issues.filter((i) => NUMBER_CODES.includes(i.code) && i.level !== "info") }))
+    .filter((x) => x.issues.length > 0);
+}
+
+/** 화면용 한 줄 설명: "지급합계가 1만 원 안 맞아요" (자세한 문장은 문의 내용에 들어 있다) */
+export function briefIssue(e: EmployeePay, i: Issue): string {
+  const gap = (n: number) => (Math.abs(n) >= 10000 && Math.abs(n) % 10000 === 0 ? `${Math.abs(n) / 10000}만 원` : won(Math.abs(n)));
+  if (i.code === "SUM_MISMATCH" && i.field === "totalDeductions") return `공제합계가 ${gap(e.totalDeductions - sum(e.deductions))} 안 맞아요`;
+  if (i.code === "SUM_MISMATCH") return `지급합계가 ${gap(e.totalEarnings - sum(e.earnings))} 안 맞아요`;
+  if (i.code === "NET_MISMATCH") return `실지급액이 ${gap(e.netPay - (e.totalEarnings - e.totalDeductions))} 안 맞아요`;
+  if (i.code === "RATE_OUT_OF_RANGE") {
+    const m = i.field?.match(/^(earnings|deductions)\.(\d+)$/);
+    const item = m && e[m[1] as "earnings" | "deductions"][Number(m[2])];
+    return `${item ? item.label : "금액"}이 평소와 달라요`;
+  }
+  return i.message.split(/(?<=[.요])\s/)[0];
+}

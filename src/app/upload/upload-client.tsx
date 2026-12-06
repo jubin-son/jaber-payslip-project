@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, Check, Copy, Loader2, Mail, MessageSquare, CheckCircle2, FileQuestion, FileSpreadsheet, FileText, Info, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, Copy, Loader2, TriangleAlert, Mail, MessageSquare, CheckCircle2, FileQuestion, FileSpreadsheet, FileText, Info, Trash2, Upload, X } from "lucide-react";
 import { detectKind, readFile, type RawFile } from "@/lib/parser/read-file";
 import { extractFiles } from "@/lib/parser/extract";
 import { saveParseResult } from "@/lib/store";
 import { takePendingFiles } from "@/lib/pending-files";
 import { companyOf, getOwner, rosterStore, settingsStore, useOwner } from "@/lib/hr-store";
-import { isEmail, isPhone, mailtoLink, smsLink } from "@/lib/accountant-mail";
+import { isEmail, isPhone, mailtoLink, smsLink, numberProblems } from "@/lib/accountant-mail";
 import { setCustomLinks } from "@/lib/parser/dictionary";
 import { Button } from "@/components/ui/button";
 
@@ -39,6 +39,9 @@ export function UploadClient() {
 
   const [notice, setNotice] = useState<string | null>(null);
   const [converting, setConverting] = useState(false);
+  // '확인하고 있어요' 화면의 진행: 몇 번째 확인 중인지, 끝난 뒤 결과(문제 없음/확인 필요)
+  const [stage, setStage] = useState(0);
+  const [outcome, setOutcome] = useState<"ok" | "ask" | null>(null);
   // addFiles 안에서 최신 목록으로 중복을 확인하려고 둔다
   const itemsRef = useRef<Item[]>([]);
   useEffect(() => {
@@ -48,7 +51,8 @@ export function UploadClient() {
   // 화면에 들어오자마자 미리 준비해 둔다: 다음 화면(확인·수정)과 PDF 읽기 도구.
   // PDF 읽기 도구는 처음 불러올 때 1초 넘게 걸려서, 파일을 올린 뒤가 아니라 지금 불러 둔다.
   useEffect(() => {
-    router.prefetch("/review");
+    router.prefetch("/payslips");
+    router.prefetch("/check");
     import("@/lib/parser/pdf-table")
       .then((m) => m.preloadPdfReader())
       .catch(() => {
@@ -145,10 +149,15 @@ export function UploadClient() {
     });
   }
 
-  /** 명세서 변환: 2단계 정리(열 분류·금액 추출·검산)를 화면 없이 돌리고 확인·수정 화면으로 간다 */
+  /**
+   * 명세서 변환: 정리(열 분류·금액 추출·검산)는 화면 없이 돌리고, '확인하고 있어요' 화면을 보여 준다.
+   * 숫자가 안 맞는 직원이 없으면 확인·수정을 건너뛰고 바로 명세서 변환으로, 있으면 세무사에게 보낼 문의 내용 화면으로 간다.
+   */
   async function convert() {
     setConverting(true);
-    // 팝업이 화면에 한 번 그려진 다음에 계산을 시작한다(두 프레임만 기다리고, 고정 대기 시간은 두지 않는다)
+    setStage(0);
+    setOutcome(null);
+    // 팝업이 화면에 한 번 그려진 다음에 계산을 시작한다
     await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     try {
       // 기본 관리의 '엑셀 항목 연결'과 임직원 명부로 정리·매칭한다.
@@ -167,8 +176,16 @@ export function UploadClient() {
         return;
       }
       saveParseResult(result);
-      // 팝업은 확인·수정 화면이 뜰 때까지 그대로 둔다(converting을 끄지 않음)
-      router.push("/review");
+      // 계산은 금방 끝나지만 '확인하는 중'이라는 느낌이 들도록 단계를 하나씩 보여 준다
+      for (let n = 1; n <= CHECK_STEPS.length; n++) {
+        await sleep(STEP_MS);
+        setStage(n);
+      }
+      const ask = result.batches.some((b) => numberProblems(b).length > 0);
+      setOutcome(ask ? "ask" : "ok");
+      await sleep(RESULT_MS);
+      // 팝업은 다음 화면이 뜰 때까지 그대로 둔다(converting을 끄지 않음)
+      router.push(ask ? "/check" : "/payslips");
     } catch (e) {
       console.error("명세서 변환 실패:", e);
       setConverting(false);
@@ -290,7 +307,7 @@ export function UploadClient() {
         </div>
       )}
 
-      {converting && <ConvertingDialog count={done.length} />}
+      {converting && <ConvertingDialog stage={stage} outcome={outcome} />}
     </div>
   );
 }
@@ -395,28 +412,48 @@ function ScanRequest({ names }: { names: string[] }) {
   );
 }
 
-/** 변환하는 동안 띄우는 팝업. 닫기 버튼 없이, 끝나면 다음 화면으로 넘어간다 */
-function ConvertingDialog({ count }: { count: number }) {
+const CHECK_STEPS = ["파일을 읽고 있어요", "금액이 맞는지 계산하고 있어요", "직원 정보를 맞춰 보고 있어요"];
+/** 한 단계를 보여 주는 시간 */
+const STEP_MS = 700;
+/** 결과('문제 없어요' 등)를 보여 주는 시간 */
+const RESULT_MS = 900;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** 확인하는 동안 띄우는 팝업. 닫기 버튼 없이, 끝나면 다음 화면으로 넘어간다 */
+function ConvertingDialog({ stage, outcome }: { stage: number; outcome: "ok" | "ask" | null }) {
+  const title = outcome === "ok" ? "문제 없어요" : outcome === "ask" ? "확인이 필요한 곳이 있어요" : "확인하고 있어요";
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 px-4 backdrop-blur-sm">
       <div
         role="alertdialog"
         aria-modal="true"
-        aria-busy="true"
+        aria-busy={outcome === null}
         aria-labelledby="converting-title"
-        className="flex w-full max-w-sm flex-col items-center gap-4 rounded-3xl bg-white px-8 py-10 text-center shadow-[0_24px_60px_rgba(0,0,0,0.2)]"
+        className="flex w-full max-w-sm flex-col items-center gap-6 rounded-3xl bg-white px-8 py-10 text-center shadow-[0_24px_60px_rgba(0,0,0,0.2)]"
       >
-        <span className="flex size-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-          <Loader2 className="size-7 animate-spin" />
+        <span
+          className={`flex size-16 items-center justify-center rounded-full transition-colors ${
+            outcome === "ok" ? "bg-emerald-100 text-emerald-600" : outcome === "ask" ? "bg-amber-100 text-amber-600" : "bg-indigo-50 text-indigo-600"
+          }`}
+        >
+          {outcome === "ok" ? <CheckCircle2 className="size-9" /> : outcome === "ask" ? <TriangleAlert className="size-8" /> : <Loader2 className="size-8 animate-spin" />}
         </span>
         <h2 id="converting-title" className="text-xl font-bold">
-          처리 중이에요
+          {title}
         </h2>
-        <p className="text-sm leading-relaxed text-neutral-500">
-          급여대장 {count}개에서 직원별 지급·공제 내역을 읽고 있어요.
-          <br />
-          잠시만 기다려 주세요.
-        </p>
+        <ul className="flex w-full flex-col gap-3 text-left text-sm">
+          {CHECK_STEPS.map((label, i) => {
+            const state = i < stage ? "done" : i === stage ? "doing" : "todo";
+            return (
+              <li key={label} className={`flex items-center gap-3 transition-colors ${state === "todo" ? "text-neutral-300" : state === "doing" ? "font-medium text-neutral-900" : "text-neutral-500"}`}>
+                <span className="flex size-5 shrink-0 items-center justify-center">
+                  {state === "done" ? <Check className="size-5 text-emerald-600" /> : state === "doing" ? <Loader2 className="size-4 animate-spin text-indigo-600" /> : <span className="size-2 rounded-full bg-neutral-200" />}
+                </span>
+                {label}
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </div>
   );
