@@ -493,14 +493,15 @@ function EmployeeDetail({ h }: { h: EmployeeHistory }) {
           />
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>항목별 변화</CardTitle>
-          <CardDescription>
+      {/* 항목이 많아 길어서 기본은 접어 둔다. 대시보드의 '자세한 표 보기'와 같은 모양 */}
+      <details className="group rounded-xl border bg-white">
+        <summary className="cursor-pointer select-none px-5 py-4 text-sm font-semibold text-neutral-600 hover:text-neutral-900">
+          항목별 변화 보기 (기본급·수당·공제)
+        </summary>
+        <div className="overflow-x-auto border-t px-5 py-4">
+          <p className="mb-2 text-sm text-muted-foreground">
             최근 {Math.min(range, h.months.length)}개월이에요. 작은 글씨는 바로 앞 달과의 차이예요.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
+          </p>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
@@ -528,8 +529,8 @@ function EmployeeDetail({ h }: { h: EmployeeHistory }) {
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </details>
     </div>
   );
 }
