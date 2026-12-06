@@ -217,42 +217,33 @@ function Highlights({ cur, prev }: { cur: MonthStat; prev: MonthStat }) {
   );
 }
 
-/** 연도를 골라 1월~12월 막대로 보여 준다 (기록이 없는 달은 빈 칸). 선택한 달이 진하게 */
+/** 기록이 있는 달만 막대로 보여 준다 (최근 12개월까지). 선택한 달이 진하게 */
 function MonthBars({ points, curPeriod, height = "h-48" }: { points: { period: string; value: number; title: string }[]; curPeriod?: string; height?: string }) {
-  const years = [...new Set(points.map((p) => p.period.slice(0, 4)))].sort();
-  const [picked, setPicked] = useState<string | null>(null);
-  const year = picked && years.includes(picked) ? picked : (curPeriod?.slice(0, 4) ?? years[years.length - 1]);
-  const max = Math.max(...points.filter((p) => p.period.startsWith(year)).map((p) => p.value), 1);
+  const shown = [...points].sort((a, b) => a.period.localeCompare(b.period)).slice(-12);
+  const max = Math.max(...shown.map((p) => p.value), 1);
+  const multiYear = new Set(shown.map((p) => p.period.slice(0, 4))).size > 1;
+  // 여러 해에 걸치면 해가 바뀌는 달(과 맨 앞 달)에만 연도를 붙인다: "25년 12월", "26년 1월", "2월"
+  const label = (period: string, i: number) => {
+    const m = `${Number(period.slice(5))}월`;
+    return multiYear && (i === 0 || shown[i - 1].period.slice(0, 4) !== period.slice(0, 4)) ? `${period.slice(2, 4)}년 ${m}` : m;
+  };
   return (
-    <div className="flex flex-col gap-3">
-      {years.length > 1 && (
-        <div className="flex gap-1 text-sm">
-          {years.map((y) => (
-            <Button key={y} size="sm" variant={y === year ? "default" : "outline"} onClick={() => setPicked(y)}>
-              {y}년
-            </Button>
-          ))}
-        </div>
-      )}
-      <ul className={`flex ${height} items-end gap-0.5 pb-1 sm:gap-2`}>
-        {Array.from({ length: 12 }, (_, i) => {
-          const period = `${year}-${String(i + 1).padStart(2, "0")}`;
-          const pt = points.find((p) => p.period === period);
-          const on = period === curPeriod;
-          return (
-            <li key={period} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 sm:min-w-9">
-              {pt && <span className={`text-[10px] tabular-nums text-muted-foreground ${on ? "" : "hidden sm:inline"}`}>{Math.round(pt.value / 10000).toLocaleString("ko-KR")}만</span>}
-              <div
-                className={`w-full max-w-12 rounded-t-md ${pt ? (on ? "bg-indigo-600" : "bg-indigo-300") : "bg-neutral-100"}`}
-                style={{ height: pt ? `${Math.max((pt.value / max) * 75, 2)}%` : "2%" }}
-                title={pt?.title ?? `${i + 1}월 기록 없음`}
-              />
-              <span className={`text-[11px] sm:text-xs ${on ? "font-bold" : "text-muted-foreground"}`}>{i + 1}월</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <ul className={`flex ${height} items-end justify-center gap-2 pb-1 sm:gap-4`}>
+      {shown.map((pt, i) => {
+        const on = pt.period === curPeriod;
+        return (
+          <li key={pt.period} className="flex h-full w-12 min-w-0 flex-col items-center justify-end gap-1 sm:w-16">
+            <span className={`text-[11px] tabular-nums ${on ? "font-semibold" : "text-muted-foreground"}`}>{Math.round(pt.value / 10000).toLocaleString("ko-KR")}만</span>
+            <div
+              className={`w-full rounded-t-md ${on ? "bg-indigo-600" : "bg-indigo-300"}`}
+              style={{ height: `${Math.max((pt.value / max) * 75, 2)}%` }}
+              title={pt.title}
+            />
+            <span className={`whitespace-nowrap text-[11px] sm:text-xs ${on ? "font-bold" : "text-muted-foreground"}`}>{label(pt.period, i)}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
