@@ -66,7 +66,8 @@ function PayslipWithActions({
           {pdf.busy ? "PDF 만드는 중…" : "PDF로 저장"}
         </Button>
         {pdf.error && <p role="alert" className="text-xs text-destructive">{pdf.error}</p>}
-        <PdfHint />
+        {/* signature가 있으면 이 브라우저에 있는 명세서(담당자 미리보기 등)라 다른 브라우저에서는 안 열린다 */}
+        <PdfHint localOnly={Boolean(signature)} />
       </div>
       <div className="mx-auto mt-6 w-full max-w-2xl print:hidden">
         <InquiryForm employee={employee} preview={preview} onSend={sendInquiry} />
