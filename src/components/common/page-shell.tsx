@@ -1,4 +1,5 @@
 import { AdminSidebar } from "./admin-sidebar";
+import { ChatWidget } from "./chat-widget";
 import { SiteFooter, SiteHeader } from "./site-header";
 
 type Props = {
@@ -35,6 +36,7 @@ export function PageShell({ step, title, description, width = "default", childre
         </div>
       </div>
       <SiteFooter />
+      <ChatWidget />
     </div>
   );
 }
