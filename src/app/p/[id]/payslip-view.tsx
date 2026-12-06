@@ -1,24 +1,19 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { PayslipCard } from "@/app/payslips/payslip-card";
+import { PayslipCard, useStatementContext } from "@/app/payslips/payslip-card";
 import { recordOpened } from "@/app/send/send-store";
 import { periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import { Button } from "@/components/ui/button";
 import { PdfHint } from "@/components/common/pdf-hint";
 import { rosterStore } from "@/lib/hr-store";
+import { useSavePdf } from "@/lib/pdf/save-pdf";
 import { box, IdentityGate, SecretForm } from "./identity-gate";
-import { openShare, sendRemoteInquiry, shareExists, type SharePayload } from "@/lib/share/client";
+import { openShare, payloadOf, sendRemoteInquiry, shareExists, type SharePayload } from "@/lib/share/client";
 import { inquiryCountOf, recordInquiry } from "@/app/send/inquiry-store";
 import { MAX_INQUIRIES_PER_SLIP, type InquiryInput } from "@/lib/inquiry";
 import { InquiryForm, type SendResult } from "./inquiry-form";
 import type { StatementContext } from "@/lib/wage-statement";
 import type { EmployeePay, PayrollBatch } from "@/types/payroll";
-
-/** 인쇄 직전에 제목을 파일 이름으로 맞춘다. 인쇄 창은 페이지 제목을 PDF 기본 파일 이름으로 쓴다 */
-function printAs(fileName: string) {
-  document.title = fileName;
-  window.print();
-}
 
 /** 담당자가 목록에서 여는 미리보기(?preview=1)인지 */
 function useIsPreview(): boolean {
@@ -46,6 +41,9 @@ function PayslipWithActions({
 }) {
   const preview = useIsPreview();
   const fileName = `${periodText(batch.payPeriod)} 급여명세서_${employee.name}`;
+  // 다른 기기에서 열면 보낼 때 정해 둔 기준, 같은 브라우저면 기본 관리·임직원 관리 기준
+  const localCtx = useStatementContext(batch).forEmployee(employee);
+  const pdf = useSavePdf();
 
   // 직원이 링크로 열면 열람 시각을 남긴다. 담당자가 목록에서 여는 미리보기(?preview=1)는 직원이 본 게 아니라서 남기지 않는다.
   // (시연: 지금은 같은 브라우저 탭 안에서만 기록된다. 직원 기기에서 열린 걸 알려면 저장소(Supabase)가 필요하다)
@@ -64,8 +62,11 @@ function PayslipWithActions({
       <PayslipCard batch={batch} employee={employee} context={context} />
       {/* 인쇄·PDF에는 나오지 않는 영역 */}
       <div className="mx-auto mt-4 flex w-full max-w-2xl flex-col items-center gap-2 print:hidden">
-        <Button onClick={() => printAs(fileName)}>PDF로 저장</Button>
-        <PdfHint desktopText="인쇄 창이 열리면 ‘대상’(프린터)을 ‘PDF로 저장’으로 골라 주세요. 파일 이름이 다르게 나오면 저장 창에서 직접 고칠 수 있어요." />
+        <Button disabled={pdf.busy} onClick={() => void pdf.save(fileName, [payloadOf(batch, employee, context ?? localCtx)])}>
+          {pdf.busy ? "PDF 만드는 중…" : "PDF로 저장"}
+        </Button>
+        {pdf.error && <p role="alert" className="text-xs text-destructive">{pdf.error}</p>}
+        <PdfHint />
       </div>
       <div className="mx-auto mt-6 w-full max-w-2xl print:hidden">
         <InquiryForm employee={employee} preview={preview} onSend={sendInquiry} />

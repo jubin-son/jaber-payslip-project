@@ -3,15 +3,17 @@
 // 기록은 archive-store(localStorage)에 있어서 이 브라우저에 남는다. 명세서 변환 화면을 열 때마다 최신 내용으로 저장된다.
 import Link from "next/link";
 import { FileDown } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PayslipCard } from "@/app/payslips/payslip-card";
+import { PayslipCard, statementContextOf } from "@/app/payslips/payslip-card";
 import { CompareView } from "./compare-view";
-import { PrintSheets } from "./print-sheets";
 import { PdfHint } from "@/components/common/pdf-hint";
 import { prevEmployeeOf, prevPeriodOf, sameCompany } from "@/lib/month-diff";
 import { periodText, won } from "@/app/payslips/use-reviewed";
+import { rosterStore, settingsStore } from "@/lib/hr-store";
+import { useSavePdf } from "@/lib/pdf/save-pdf";
+import { payloadOf } from "@/lib/share/client";
 import { removeArchived, useArchive, type ArchivedPayslips } from "@/lib/archive-store";
 
 /** "11. 19. 14:32" */
@@ -25,9 +27,10 @@ export function RecordsClient() {
   const [empId, setEmpId] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [compare, setCompare] = useState(false);
-  /** PDF로 저장하는 중: 이 달 전체 또는 고른 직원 한 명 */
-  const [printing, setPrinting] = useState<"all" | "one" | null>(null);
-  const donePrinting = useCallback(() => setPrinting(null), []);
+  const pdf = useSavePdf();
+  // 명세서 기재 기준(상시근로자 수·소득 구분). PDF도 화면과 같은 기준으로 만든다
+  const settings = settingsStore.use();
+  const roster = rosterStore.use();
 
   if (archive === null) return <p className="text-muted-foreground">불러오는 중…</p>;
   if (archive.length === 0) {
@@ -60,6 +63,18 @@ export function RecordsClient() {
   const prevBatch = archive.find((a) => a.batch.payPeriod === prevPeriod && sameCompany(a.batch, cur.batch))?.batch;
   const prevEmployee = selected && prevBatch ? prevEmployeeOf(cur.batch, prevBatch, selected.id) : undefined;
   const comparing = compare && !!prevEmployee;
+
+  /** 이 달 전체 또는 고른 직원 한 명을 PDF 파일로 저장 */
+  const savePdf = (which: "all" | "one") => {
+    const ctx = statementContextOf(settings, roster, cur.batch);
+    const list = which === "all" ? cur.batch.employees : selected ? [selected] : [];
+    if (list.length === 0) return;
+    const fileName =
+      which === "all"
+        ? `${periodText(cur.batch.payPeriod)} 급여명세서_${cur.batch.companyName}_전체(보관용)`
+        : `${periodText(cur.batch.payPeriod)} 급여명세서_${list[0].name}`;
+    void pdf.save(fileName, list.map((e) => payloadOf(cur.batch, e, ctx.forEmployee(e))));
+  };
 
   const monthTotal = (m: string) => archive.filter((a) => a.batch.payPeriod === m).reduce((n, a) => n + a.batch.employees.length, 0);
 
@@ -124,17 +139,18 @@ export function RecordsClient() {
             <span className="text-muted-foreground">원본 {cur.batch.sourceFile}</span>
             <span className="text-muted-foreground">저장 {fmtTime(cur.savedAt)}</span>
             <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
-              <Button size="sm" onClick={() => setPrinting("all")}>
-                <FileDown /> 이 달 전체 PDF 저장 ({cur.batch.employees.length}명)
+              <Button size="sm" disabled={pdf.busy} onClick={() => savePdf("all")}>
+                <FileDown /> {pdf.busy ? "PDF 만드는 중…" : `이 달 전체 PDF 저장 (${cur.batch.employees.length}명)`}
               </Button>
               <span className="text-xs text-muted-foreground">
                 사장님 보관용이에요. 모든 직원의 급여가 담겨 있으니 직원에게 보내지 마세요.
               </span>
-              <PdfHint
-                className="w-full"
-                localOnly
-                desktopText="인쇄 창이 뜨면 ‘PDF로 저장’을 골라 주세요. (Chrome은 ‘대상’, Safari는 아래 ‘PDF’ 버튼)"
-              />
+              {pdf.error && (
+                <span role="alert" className="w-full text-xs text-destructive">
+                  {pdf.error}
+                </span>
+              )}
+              <PdfHint className="w-full" localOnly />
             </div>
             <Button
               variant="ghost"
@@ -185,7 +201,7 @@ export function RecordsClient() {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-muted-foreground">저장된 명세서 · {selected.name}</p>
-                  <Button size="sm" variant="outline" className="ml-auto" onClick={() => setPrinting("one")}>
+                  <Button size="sm" variant="outline" className="ml-auto" disabled={pdf.busy} onClick={() => savePdf("one")}>
                     <FileDown /> 이 직원 PDF 저장
                   </Button>
                   {prevEmployee ? (
@@ -206,18 +222,6 @@ export function RecordsClient() {
           </div>
         </div>
 
-        {printing && (printing === "all" || selected) && (
-          <PrintSheets
-            batch={cur.batch}
-            employees={printing === "all" ? cur.batch.employees : [selected!]}
-            fileName={
-              printing === "all"
-                ? `${periodText(cur.batch.payPeriod)} 급여명세서_${cur.batch.companyName}_전체(보관용)`
-                : `${periodText(cur.batch.payPeriod)} 급여명세서_${selected!.name}`
-            }
-            onDone={donePrinting}
-          />
-        )}
 
         <p className="text-xs text-muted-foreground">
           기록은 이 브라우저에 저장돼요. 다른 기기에서도 보려면 저장소(Supabase) 연결이 필요해요.
