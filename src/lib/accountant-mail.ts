@@ -50,18 +50,20 @@ export function formal(msg: string): string {
     .replace(/([았었])어요/g, "$1습니다");
 }
 
-export function buildInquiry(b: PayrollBatch, writerLabel: string, ownerName?: string): { subject: string; body: string } {
+export function buildInquiry(b: PayrollBatch, writerLabel: string, ownerName?: string, extras: string[] = []): { subject: string; body: string } {
   const [y, mo] = b.payPeriod.split("-");
   const month = mo ? `${y}년 ${Number(mo)}월` : b.payPeriod;
   const rows = inquiryEmployees(b);
   // 비과세만 있으면 '틀렸다'가 아니라 처리 확인을 부탁한다
   const taxCount = rows.filter((r) => r.issues.some(isTaxFreeWarning)).length;
   const numberCount = rows.filter((r) => r.issues.some((i) => !isTaxFreeWarning(i))).length;
-  const topic = numberCount === 0 ? "비과세 한도를 넘는 항목" : taxCount === 0 ? "금액이 맞지 않는 부분" : "금액이 맞지 않는 부분과 비과세 한도를 넘는 항목";
+  const topic = rows.length === 0 ? "확인이 필요한 부분" : numberCount === 0 ? "비과세 한도를 넘는 항목" : taxCount === 0 ? "금액이 맞지 않는 부분" : "금액이 맞지 않는 부분과 비과세 한도를 넘는 항목";
   const lines: string[] = [
     `안녕하십니까, ${writerLabel}님.`,
     `${b.companyName}입니다. ${month} 급여대장(${b.sourceFile})으로 급여명세서를 작성하던 중 ${topic}이 있어 문의드립니다.`,
-    numberCount === 0
+    rows.length === 0
+      ? "아래 내용을 확인해 주시고, 회신 부탁드립니다."
+      : numberCount === 0
       ? "아래 직원의 초과 금액이 과세로 처리되었는지 확인해 주시면 감사하겠습니다."
       : "아래 직원의 내역이 맞는지 확인해 주시고, 수정이 필요한 경우 회신 부탁드립니다.",
     "",
@@ -83,8 +85,13 @@ export function buildInquiry(b: PayrollBatch, writerLabel: string, ownerName?: s
       "",
     );
   });
+  if (extras.length > 0) {
+    lines.push(rows.length > 0 ? "[그 밖에 확인 요청]" : "[확인 요청]");
+    extras.forEach((t) => lines.push(`  - ${t}`));
+    lines.push("");
+  }
   lines.push("바쁘시겠지만 검토 후 회신 주시면 감사하겠습니다.", ownerName ? `${b.companyName} ${ownerName} 드림` : `${b.companyName} 드림`);
-  return { subject: `[${b.companyName}] ${month} 급여대장 확인 요청 (${rows.length}명)`, body: lines.join("\n") };
+  return { subject: `[${b.companyName}] ${month} 급여대장 확인 요청 (${rows.length > 0 ? `${rows.length}명` : `${extras.length}건`})`, body: lines.join("\n") };
 }
 
 /** 메일 앱을 여는 링크. 한글이 들어가서 인코딩이 필요하다 */

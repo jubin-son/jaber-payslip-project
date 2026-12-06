@@ -8,6 +8,7 @@ import { extractFiles } from "@/lib/parser/extract";
 import { saveParseResult } from "@/lib/store";
 import { takePendingFiles } from "@/lib/pending-files";
 import { companyOf, getOwner, rosterStore, settingsStore, useOwner } from "@/lib/hr-store";
+import { fixesOf } from "@/app/check/fixes";
 import { isEmail, isPhone, mailtoLink, smsLink, numberProblems } from "@/lib/accountant-mail";
 import { setCustomLinks } from "@/lib/parser/dictionary";
 import { Button } from "@/components/ui/button";
@@ -181,7 +182,7 @@ export function UploadClient() {
         await sleep(STEP_MS);
         setStage(n);
       }
-      const ask = result.batches.some((b) => numberProblems(b).length > 0);
+      const ask = result.batches.some((b) => (numberProblems(b).length > 0 || fixesOf(b).length > 0));
       setOutcome(ask ? "ask" : "ok");
       await sleep(RESULT_MS);
       // 팝업은 다음 화면이 뜰 때까지 그대로 둔다(converting을 끄지 않음)

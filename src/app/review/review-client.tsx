@@ -930,6 +930,7 @@ export function InquiryDialog({
   companyCode,
   onClose,
   inline = false,
+  extras,
 }: {
   batch: PayrollBatch;
   writer: string;
@@ -941,8 +942,10 @@ export function InquiryDialog({
   onClose?: () => void;
   /** true면 팝업이 아니라 화면에 그대로 펼친다 (확인 결과 화면). 안내 문장을 줄이고 버튼에 글자를 붙인다 */
   inline?: boolean;
+  /** 사장님이 모르겠다고 한 항목(이름·지급일 등)을 문의 글에 덧붙일 문장 */
+  extras?: string[];
 }) {
-  const init = buildInquiry(batch, office ? `${office} ${writer}` : writer, ownerName);
+  const init = buildInquiry(batch, office ? `${office} ${writer}` : writer, ownerName, extras);
   const [email, setEmail] = useState(initialEmail);
   const [phone, setPhone] = useState(initialPhone);
   const [subject, setSubject] = useState(init.subject);
