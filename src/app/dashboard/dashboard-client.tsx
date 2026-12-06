@@ -107,9 +107,11 @@ export function DashboardClient() {
         <EmployeeView histories={employeeHistories(archive, sel || undefined)} empKey={empKey} onPick={setEmpKey} />
       ) : (
       <>
+      {/* 이번 달에 달라진 점을 맨 위에 보여 준다. 비교할 지난달이 없으면 한눈에 보기 아래에 안내만 둔다 */}
+      {prev && <Highlights cur={cur} prev={prev} />}
       <Summary cur={cur} prev={prev} />
+      {!prev && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">다음 달 명세서를 변환하면 지난달과 비교한 변동이 여기에 나와요.</CardContent></Card>}
       <Trend stats={stats} curPeriod={cur.period} />
-      {prev ? <Highlights cur={cur} prev={prev} /> : <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">다음 달 명세서를 변환하면 지난달과 비교한 변동이 여기에 나와요.</CardContent></Card>}
       {(prev || (!sel && Object.keys(cur.byCompany).length > 1)) && (
         <details className="group rounded-xl border bg-white">
           <summary className="cursor-pointer select-none px-5 py-4 text-sm font-semibold text-neutral-600 hover:text-neutral-900">
