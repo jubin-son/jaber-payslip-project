@@ -10,11 +10,14 @@ export const STEPS = [
   { href: "/upload", no: 1, label: "업로드" },
   { href: "/review", no: 2, label: "확인·수정" },
   { href: "/payslips", no: 3, label: "명세서 변환" },
+  // 처음 쓰는 사장님이 업로드부터 발송까지 한 줄로 따라가게, 발송하기도 작성 단계에 넣는다 (발송 결과는 단계가 아니다)
+  { href: "/send", no: 4, label: "발송" },
 ];
 
 /** 지금 경로가 급여명세서 작성의 몇 단계인지. 급여명세서 관리·발송 관리는 단계가 아니다 */
 export function stepOf(pathname: string) {
   if (pathname.startsWith("/organize")) return STEPS[0];
+  if (pathname.startsWith("/send/")) return undefined; // 발송 결과·재발송은 단계가 아니다
   return STEPS.find((s) => pathname === s.href || pathname.startsWith(`${s.href}/`));
 }
 

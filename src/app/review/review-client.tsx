@@ -3,7 +3,7 @@
 // 업로드에서 '명세서 변환하기'로 정리한 결과(src/lib/store.ts)를 읽어 보여준다. 올린 파일이 없으면 안내만 보여준다.
 // 구성: 맨 위 숫자 오류 의심 안내 · 왼쪽 직원 목록 · 오른쪽 명세서에 들어갈 내용(수정). 명세서 모양은 다음 단계(명세서 변환)에서 본다
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useParseResult } from "@/lib/store";
 import type { ParseResult } from "@/lib/parser/extract";
 import {
@@ -35,7 +35,7 @@ import { buildInquiry, inquiryEmployees, isTaxFreeWarning, isEmail, isPhone, mai
 import { companyOf, settingsStore, updateBusiness, useOwner } from "@/lib/hr-store";
 import { useArchive } from "@/lib/archive-store";
 import { compareMonths, findPrevBatch, prevPeriodOf, type DiffNote, type MonthDiff } from "@/lib/month-diff";
-import { CalendarClock } from "lucide-react";
+import { CalendarClock, ChevronDown } from "lucide-react";
 
 // ---------- 작은 도우미 ----------
 
@@ -177,6 +177,11 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
     (n, b) => n + count([...b.issues, ...b.employees.flatMap((e) => e.issues)], "error"),
     0,
   );
+  /** 오류가 남은 직원 중 지금 고른 직원 다음 사람 (끝까지 가면 처음으로) */
+  const errorList = batches.flatMap((b, bi) => b.employees.filter((e) => e.issues.some((i) => i.level === "error")).map((e) => ({ bi, id: e.id })));
+  const nextError = errorList.length
+    ? (errorList[(errorList.findIndex((x) => x.id === selected?.id) + 1) % errorList.length] ?? errorList[0])
+    : undefined;
   const editsOf = (e: EmployeePay) =>
     [...e.earnings, ...e.deductions].filter((i) => i.edited).length + Object.keys(totalsBefore[e.id] ?? {}).length;
 
@@ -373,10 +378,10 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 맨 위: 월별 인건비 (누르면 그 월의 직원 목록으로 바뀐다) */}
-      <MonthTabs batches={batches} months={months} active={activeMonth} onPick={selectMonth} />
+      {/* 맨 위: 월별 인건비 (여러 달을 올렸을 때만. 누르면 그 월의 직원 목록으로 바뀐다) */}
+      {months.length > 1 && <MonthTabs batches={batches} months={months} active={activeMonth} onPick={selectMonth} />}
 
-      {/* 숫자 오류 의심 내역 */}
+      {/* 숫자 오류 의심 내역 (한 줄로 접어 두고, 누르면 펼친다) */}
       <SuspectBanner batches={batches} onPick={selectEmployee} />
 
       {/* 지난달과 달라진 점 (경고만, 발송은 막지 않음) */}
@@ -433,7 +438,7 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
         </aside>
 
         {/* 오른쪽: 명세서에 들어갈 내용 (수정) */}
-        <section className="flex min-w-0 flex-col gap-4">
+        <section id="employee-detail" className="flex min-w-0 scroll-mt-32 flex-col gap-4 lg:scroll-mt-24">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-white px-4 py-3 text-sm ring-1 ring-neutral-200/70">
             <span className="font-semibold">{batch.companyName}</span>
             <span className="text-muted-foreground">귀속 {batch.payPeriod}</span>
@@ -484,12 +489,24 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
         </section>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+      {/* 다음 단계 버튼은 화면 아래에 붙여 둔다 (길게 내리지 않아도 바로 누를 수 있게) */}
+      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <p className="text-sm text-muted-foreground">
-          {totalErrors > 0 ? `오류 ${totalErrors}개를 먼저 고쳐 주세요. 오류가 남은 직원은 명세서가 만들어지지 않아요.` : "오류가 없어요. 고친 내용은 그대로 명세서에 반영돼요."}
+          {totalErrors > 0 ? `빨간 표시를 고치면 다음으로 넘어갈 수 있어요 (${totalErrors}곳 남음).` : "모두 맞아요. 다음으로 넘어가세요."}
         </p>
         {totalErrors > 0 ? (
-          <Button disabled>다음: 명세서 만들기</Button>
+          <>
+            {nextError && (
+              <Button variant="outline" onClick={() => {
+                  selectEmployee(nextError.bi, nextError.id);
+                  document.getElementById("employee-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              >
+                다음 고칠 직원 보기
+              </Button>
+            )}
+            <Button disabled>다음: 명세서 만들기</Button>
+          </>
         ) : (
           <Button asChild>
             <Link href="/payslips">다음: 명세서 만들기</Link>
@@ -575,18 +592,12 @@ function MonthDiffBanner({
   diffs: { b: PayrollBatch; bi: number; diff: MonthDiff }[];
   onPick: (batchIndex: number, id: string) => void;
 }) {
-  if (!month) return null;
+  // 지난달 기록이 없으면 비교할 게 없으니 아무것도 보여 주지 않는다 (처음 쓰는 사장님 화면을 가볍게)
+  if (!month || diffs.length === 0) return null;
   const prevMonth = fmtMonth(prevPeriodOf(month));
-  if (diffs.length === 0) {
-    return (
-      <p className="flex items-center gap-2 rounded-2xl bg-neutral-100 px-5 py-3 text-sm text-neutral-600">
-        <CalendarClock className="size-4 shrink-0" />
-        {prevMonth} 명세서 기록이 없어서 지난달과 비교하지 않았어요. 이번 달 명세서를 만들어 두면 다음 달부터 달라진 점을 알려 드려요.
-      </p>
-    );
-  }
 
   type Row = { key: string; bi: number; id?: string; name: string; company: string; note: DiffNote };
+  const seen = new Set<string>();
   const rows: Row[] = diffs.flatMap(({ b, bi, diff }) => [
     ...diff.left.map((l, n) => ({
       key: `${b.id}-left-${n}`,
@@ -599,18 +610,17 @@ function MonthDiffBanner({
       },
     })),
     ...diff.employees.flatMap((x) => x.notes.map((note, n) => ({ key: `${x.employeeId}-${n}`, bi, id: x.employeeId, name: x.name, company: b.companyName, note }))),
-  ]);
+  ]).filter((r) => {
+    // 같은 사업장의 파일을 여러 개 올리면 같은 안내(예: 지난달 직원이 없어요)가 겹친다. 한 번만 보여 준다
+    const k = `${r.company}|${r.name}|${r.note.text}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
   const warnings = rows.filter((r) => r.note.level === "warning");
   const infos = rows.filter((r) => r.note.level === "info");
 
-  if (rows.length === 0) {
-    return (
-      <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-5 py-3 text-sm font-medium text-emerald-800">
-        <CheckCircle2 className="size-4 shrink-0" />
-        {prevMonth}과 비교해 달라진 점이 없어요. 직원·항목·금액이 지난달과 같아요.
-      </div>
-    );
-  }
+  if (rows.length === 0) return null;
 
   const list = (items: Row[]) => (
     <ul className="mt-2 flex flex-col gap-1">
@@ -636,15 +646,15 @@ function MonthDiffBanner({
   );
 
   return (
-    <section aria-label="지난달과 달라진 점" className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-950">
-      <h2 className="flex flex-wrap items-center gap-x-2 font-bold">
-        <CalendarClock className="size-4 shrink-0" />
-        {prevMonth}과 달라진 점
-        <span className="text-xs font-medium text-amber-800">
-          확인 필요 {warnings.length}건 · 참고 {infos.length}건
-        </span>
-      </h2>
-      <p className="mt-1 text-xs text-amber-800/90">계산은 맞지만 한 번 볼 만한 변화예요. 명세서 만들기와 발송은 막지 않아요.</p>
+    <FoldBox
+      tone="amber"
+      label="지난달과 달라진 점"
+      icon={<CalendarClock className="size-4 shrink-0" />}
+      title={`${prevMonth}과 달라진 점 ${rows.length}건`}
+    >
+      <p className="text-xs text-amber-800/90">
+        확인 필요 {warnings.length}건 · 참고 {infos.length}건
+      </p>
       {warnings.length > 0 && list(warnings)}
       {infos.length > 0 &&
         (warnings.length > 0 ? (
@@ -664,18 +674,65 @@ function MonthDiffBanner({
           에 신고 기한과 함께 모여요.
         </p>
       )}
-    </section>
+    </FoldBox>
+  );
+}
+
+const FOLD_TONE = {
+  red: { box: "border-red-200 bg-red-50 text-red-900", line: "border-red-200" },
+  amber: { box: "border-amber-200 bg-amber-50 text-amber-950", line: "border-amber-200" },
+} as const;
+
+/**
+ * 확인할 내용을 한 줄로 접어 두는 상자. 처음 보는 사장님에게 글이 한꺼번에 쏟아지지 않게,
+ * 굵은 제목(건수)만 보이고 '자세히'를 누르면 펼쳐진다. action은 접힌 채로도 누를 수 있는 버튼이다
+ */
+function FoldBox({
+  tone,
+  label,
+  icon,
+  title,
+  action,
+  children,
+}: {
+  tone: keyof typeof FOLD_TONE;
+  label: string;
+  icon: ReactNode;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const t = FOLD_TONE[tone];
+  return (
+    <details aria-label={label} className={`group rounded-2xl border text-sm ${t.box}`}>
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-2 font-bold">
+          {icon}
+          {title}
+        </span>
+        <span className="ml-auto flex items-center gap-3">
+          {action}
+          <span className="flex items-center gap-0.5 text-xs font-medium opacity-80">
+            <span className="group-open:hidden">자세히</span>
+            <span className="hidden group-open:inline">접기</span>
+            <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
+          </span>
+        </span>
+      </summary>
+      <div className={`border-t px-5 pt-3 pb-4 ${t.line}`}>{children}</div>
+    </details>
   );
 }
 
 /** 고른 직원의 지난달과 달라진 점 */
 function EmployeeDiffBox({ notes }: { notes: DiffNote[] }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm">
-      <p className="flex items-center gap-1.5 font-semibold text-amber-900">
-        <CalendarClock className="size-4" /> 지난달과 달라진 점
-      </p>
-      <ul className="flex flex-col gap-1">
+    <details className="group rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold text-amber-900 [&::-webkit-details-marker]:hidden">
+        <CalendarClock className="size-4" /> 지난달과 달라진 점 {notes.length}건
+        <ChevronDown aria-hidden className="ml-auto size-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <ul className="mt-2 flex flex-col gap-1">
         {notes.map((n, i) => (
           <li key={i} className="flex items-baseline gap-2">
             <span aria-hidden className={`mt-1.5 size-2 shrink-0 self-start rounded-full ${DIFF_DOT[n.level]}`} />
@@ -686,7 +743,7 @@ function EmployeeDiffBox({ notes }: { notes: DiffNote[] }) {
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }
 
@@ -711,12 +768,13 @@ function SuspectBanner({ batches, onPick }: { batches: PayrollBatch[]; onPick: (
   const numberBatches = new Set(rows.map((r) => r.b));
   const taxOnly = batches.filter((b) => !numberBatches.has(b) && taxRows.some((r) => r.b === b));
   const taxBox = taxRows.length > 0 && (
-    <section aria-label="비과세 한도 확인" className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-      <h2 className="flex items-center gap-2 font-bold">
-        <AlertTriangle className="size-4 shrink-0" />
-        비과세 한도를 넘는 항목 {taxRows.length}건
-      </h2>
-      <ul className="mt-2 flex flex-col gap-1">
+    <FoldBox
+      tone="amber"
+      label="비과세 한도 확인"
+      icon={<AlertTriangle className="size-4 shrink-0" />}
+      title={`세금 확인 ${taxRows.length}건`}
+    >
+      <ul className="flex flex-col gap-1">
         {taxRows.map(({ key, bi, e, b, i }) => (
           <li key={key}>
             <button
@@ -746,27 +804,47 @@ function SuspectBanner({ batches, onPick }: { batches: PayrollBatch[]; onPick: (
           </div>
         )}
       </div>
-    </section>
+    </FoldBox>
   );
   if (rows.length === 0) {
     return (
       <>
       <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-5 py-3 text-sm font-medium text-emerald-800">
         <CheckCircle2 className="size-4 shrink-0" />
-        숫자 오류가 의심되는 내역이 없어요. 합계와 실지급액이 모두 맞아요.
+        숫자가 모두 맞아요. 맨 아래 &lsquo;다음: 명세서 만들기&rsquo;를 누르면 돼요.
       </div>
       {taxBox}
       </>
     );
   }
+  // 오류(빨강)는 고쳐야 다음으로 가고, 요율 범위 같은 확인 필요(노랑)는 보고 넘어가도 된다
+  const errorRows = rows.filter((r) => r.i.level === "error");
+  const people = new Set(errorRows.map((r) => r.e.id)).size;
+  const checkPeople = new Set(rows.filter((r) => r.i.level !== "error").map((r) => r.e.id)).size;
+  const first = errorRows[0];
   return (
     <>
-    <section aria-label="숫자 오류 의심 내역" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-900">
-      <h2 className="flex items-center gap-2 font-bold">
-        <AlertTriangle className="size-4 shrink-0" />
-        숫자 오류가 의심되는 내역 {rows.length}건
-      </h2>
-      <ul className="mt-2 flex flex-col gap-1">
+    <FoldBox
+      tone={first ? "red" : "amber"}
+      label="숫자 오류 의심 내역"
+      icon={<AlertTriangle className="size-4 shrink-0" />}
+      title={first ? `숫자가 안 맞는 직원 ${people}명` : `숫자를 한 번 볼 직원 ${checkPeople}명`}
+      action={
+        first && <Button
+          type="button"
+          size="sm"
+          className="bg-red-600 text-white hover:bg-red-700"
+          onClick={(ev) => {
+            ev.preventDefault(); // 버튼을 눌러도 상자는 펼치지 않는다
+            onPick(first.bi, first.e.id);
+            document.getElementById("employee-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        >
+          첫 번째 직원부터 고치기
+        </Button>
+      }
+    >
+      <ul className="flex flex-col gap-1">
         {rows.map(({ key, bi, e, b, i, guess }) => (
           <li key={key}>
             <button
@@ -800,7 +878,7 @@ function SuspectBanner({ batches, onPick }: { batches: PayrollBatch[]; onPick: (
             ))}
         </div>
       </div>
-    </section>
+    </FoldBox>
     {taxBox}
     </>
   );
@@ -1012,7 +1090,22 @@ function EmployeeDetail({ e, sourceFile, totalsBefore, history, onAmount, onAdd,
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        {e.issues.length > 0 && <IssueList issues={e.issues} onPick={setFocusField} />}
+        {/* 오류가 있으면 오류만 먼저 보여 주고, 나머지 확인할 것은 접어 둔다 */}
+        {e.issues.some((i) => i.level === "error") ? (
+          <>
+            <IssueList issues={e.issues.filter((i) => i.level === "error")} onPick={setFocusField} />
+            {e.issues.some((i) => i.level !== "error") && (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-xs font-medium text-muted-foreground">그 밖에 확인할 것 {e.issues.filter((i) => i.level !== "error").length}건 보기</summary>
+                <div className="mt-2">
+                  <IssueList issues={e.issues.filter((i) => i.level !== "error")} onPick={setFocusField} />
+                </div>
+              </details>
+            )}
+          </>
+        ) : (
+          e.issues.length > 0 && <IssueList issues={e.issues} onPick={setFocusField} />
+        )}
         {cases.length > 0 && <MismatchHints cases={cases} onFix={onFix} onPick={setFocusField} />}
 
         <div className="grid gap-5 2xl:grid-cols-2">
@@ -1116,7 +1209,7 @@ function ItemTable({ title, group, items, issues, categories, focusField, onFocu
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-muted-foreground">
           <tr>
-            <th className="pb-1 font-normal">원본 항목 / 표준 항목</th>
+            <th className="pb-1 font-normal">{editable ? "원본 항목 / 표준 항목" : "항목"}</th>
             <th className="pb-1 text-right font-normal">금액(원)</th>
           </tr>
         </thead>
@@ -1133,7 +1226,7 @@ function ItemTable({ title, group, items, issues, categories, focusField, onFocu
                     <span className="font-medium">{it.label}</span>
                     {it.taxFree && <span className="text-xs text-muted-foreground">비과세</span>}
                     {it.edited && <EditedTag>{isAdded(it) ? "추가" : "수정"}</EditedTag>}
-                    {it.source?.cell && (
+                    {editable && it.source?.cell && (
                       <button
                         type="button"
                         onClick={() => onFocus(field)}
@@ -1144,7 +1237,7 @@ function ItemTable({ title, group, items, issues, categories, focusField, onFocu
                       </button>
                     )}
                   </div>
-                  <select
+                  {editable && <select
                     aria-label={`${it.label} 표준 항목`}
                     value={it.category}
                     disabled={!editable}
@@ -1156,7 +1249,7 @@ function ItemTable({ title, group, items, issues, categories, focusField, onFocu
                         {c}
                       </option>
                     ))}
-                  </select>
+                  </select>}
                 </td>
                 <td className="py-1.5 pr-1 text-right align-top">
                   <AmountInput
@@ -1292,7 +1385,8 @@ function TotalCell({ label, field, e, calc, before, onTotal, onFocus, editedAt, 
   return (
     <div className={`flex flex-col gap-0.5 rounded-md p-2 ${lv ? LEVEL_STYLE[lv].cell : ""}`}>
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-        {label} (원본)
+        {label}
+        {(editable || diff !== 0) && " (원본)"}
         {before !== undefined && <EditedTag />}
       </span>
       <AmountInput
@@ -1309,10 +1403,12 @@ function TotalCell({ label, field, e, calc, before, onTotal, onFocus, editedAt, 
           {editedAt && <> · {fmtTime(editedAt)}</>}
         </span>
       )}
-      <span className="text-right text-xs text-muted-foreground">
-        계산값 {won(calc)}
-        {diff !== 0 && ` (${diff > 0 ? "+" : ""}${won(diff)})`}
-      </span>
+      {(editable || diff !== 0) && (
+        <span className="text-right text-xs text-muted-foreground">
+          계산값 {won(calc)}
+          {diff !== 0 && ` (${diff > 0 ? "+" : ""}${won(diff)})`}
+        </span>
+      )}
     </div>
   );
 }
@@ -1410,7 +1506,7 @@ function MismatchHints({ cases, onFix, onPick }: { cases: MismatchCase[]; onFix:
       <h3 className="flex items-center gap-1.5 font-semibold text-indigo-900 dark:text-indigo-200">
         <Lightbulb aria-hidden className="size-4 shrink-0" />
         원인 추정
-        <span className="text-xs font-normal text-indigo-900/70 dark:text-indigo-200/70">· 다른 달·다른 직원·4대보험·입력 실수를 비교해 찾았어요</span>
+        <span className="hidden text-xs font-normal text-indigo-900/70 sm:inline dark:text-indigo-200/70">· 다른 달·다른 직원·4대보험·입력 실수를 비교해 찾았어요</span>
       </h3>
       {cases.map((c) => (
         <div key={c.field} className="flex flex-col gap-2">
@@ -1452,7 +1548,6 @@ function MatchBadge({ e }: { e: EmployeePay }) {
   if (m.status === "ambiguous") return <Badge variant="outline">후보 {m.candidates?.length ?? 0}명</Badge>;
   return (
     <>
-      <Badge variant="secondary">자버 {m.memberId}</Badge>
       {m.kakaoConsent === false && <Badge variant="outline">알림톡 미동의</Badge>}
     </>
   );

@@ -8,15 +8,14 @@ import { jaberCompanies } from "@/lib/jaber-db";
 import { ownerStore, useOwner } from "@/lib/hr-store";
 import { STEPS, stepOf } from "./site-header";
 
-// 사업주 화면 왼쪽 메뉴. 맨 위에 내 사업장, 아래로 상위 메뉴 5개(기본 관리·임직원 관리·급여명세서 작성·급여명세서 관리·발송 관리).
-// 급여명세서 작성 아래에는 업로드 → 확인·수정 → 명세서 변환 단계를, 발송 관리 아래에는 발송하기·발송 결과를 둔다.
+// 사업주 화면 왼쪽 메뉴. 맨 위에 내 사업장, 아래로 급여명세서 작성(업로드 → 확인·수정 → 명세서 변환 → 발송)을 먼저 두고,
+// 발송 결과·급여명세서 관리·기본 관리·임직원 관리는 그 아래에 둔다.
 type Item = { href: string; label: string; on: (pathname: string) => boolean; children?: Item[]; numbered?: boolean };
 
 const under = (...prefixes: string[]) => (p: string) => prefixes.some((x) => p === x || p.startsWith(`${x}/`));
 
 const MENU: Item[] = [
-  { href: "/settings", label: "기본 관리", on: under("/settings") },
-  { href: "/employees", label: "임직원 관리", on: under("/employees") },
+  // 맨 위는 매달 하는 일(급여명세서 작성 1~4단계). 지난 기록·부가 기능·설정은 그 아래에 둔다
   {
     href: "/upload",
     label: "급여명세서 작성",
@@ -24,6 +23,7 @@ const MENU: Item[] = [
     numbered: true,
     children: STEPS.map((s) => ({ href: s.href, label: s.label, on: (p: string) => stepOf(p)?.href === s.href })),
   },
+  { href: "/send/history", label: "발송 결과·재발송", on: under("/send/history") },
   {
     href: "/records",
     label: "급여명세서 관리",
@@ -34,15 +34,8 @@ const MENU: Item[] = [
       { href: "/insurance", label: "4대보험 신고 할 일", on: (p: string) => under("/insurance")(p) },
     ],
   },
-  {
-    href: "/send",
-    label: "발송 관리",
-    on: under("/send"),
-    children: [
-      { href: "/send", label: "발송하기", on: (p: string) => p === "/send" },
-      { href: "/send/history", label: "발송 결과·재발송", on: under("/send/history") },
-    ],
-  },
+  { href: "/settings", label: "기본 관리", on: under("/settings") },
+  { href: "/employees", label: "임직원 관리", on: under("/employees") },
 ];
 
 export function AdminSidebar() {
