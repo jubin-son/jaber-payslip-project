@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { statementContextOf, useStatementContext } from "./payslip-card";
 import { ChevronRight } from "lucide-react";
+import { withFrom } from "@/components/common/return-bar";
 import { rosterStore, settingsStore } from "@/lib/hr-store";
 import { statementNotes, type StatementContext } from "@/lib/wage-statement";
 import type { EmployeePay, PayrollBatch } from "@/types/payroll";
@@ -37,7 +38,7 @@ function HeadcountInfo({ batch }: { batch: PayrollBatch }) {
       상시근로자 <b>{ctx.headcount === "5이상" ? "5명 이상" : "5명 미만"}</b>{" "}
       <span className="text-muted-foreground">
         {ctx.estimated ? `(급여대장 ${ctx.count}명으로 추정 · ` : "(기본 관리 설정 · "}
-        <Link href="/settings" className="underline underline-offset-2">
+        <Link href={withFrom("/settings", "payslips")} className="underline underline-offset-2">
           바꾸기
         </Link>
         )
@@ -122,7 +123,7 @@ export function PayslipsClient() {
         <Guide
           title="명세서를 만들 수 있는 직원이 없어요"
           text={`${batch.companyName}의 직원 ${batch.employees.length}명 모두 오류가 남아 있어요. 확인·수정 화면에서 오류를 고치면 명세서가 만들어져요.`}
-          href="/review"
+          href={withFrom("/review", "payslips")}
           button="담당자 확인·수정으로 가기"
         />
       ) : (
@@ -138,7 +139,7 @@ export function PayslipsClient() {
       )}
 
       {blocked > 0 && ready.length > 0 && (
-        <Link href="/review" className="rounded-2xl bg-amber-50 px-5 py-4 text-sm font-medium text-amber-950 ring-1 ring-amber-200">
+        <Link href={withFrom("/review", "payslips")} className="rounded-2xl bg-amber-50 px-5 py-4 text-sm font-medium text-amber-950 ring-1 ring-amber-200">
           {errorCount > 0 ? `오류가 남은 직원 ${blocked}명은 명세서가 안 만들어졌어요 ›` : `${blocked}명은 명세서가 안 만들어졌어요 ›`}
         </Link>
       )}
@@ -163,7 +164,7 @@ export function PayslipsClient() {
             );
             return ok ? (
               <li key={e.id}>
-                <Link href={`/p/${e.id}?preview=1`} className="flex items-center gap-3 px-6 py-5 hover:bg-neutral-50">
+                <Link href={`/p/${e.id}?preview=1&from=payslips`} className="flex items-center gap-3 px-6 py-5 hover:bg-neutral-50">
                   {row}
                 </Link>
               </li>
@@ -196,10 +197,10 @@ export function PayslipsClient() {
           <Link href="/send">직원에게 보내기</Link>
         </Button>
         <div className="flex gap-5 text-sm text-muted-foreground">
-          <Link href="/review" className="underline underline-offset-2">
+          <Link href={withFrom("/review", "payslips")} className="underline underline-offset-2">
             확인·수정
           </Link>
-          <Link href="/records" className="underline underline-offset-2">
+          <Link href={withFrom("/records", "payslips")} className="underline underline-offset-2">
             급여명세서 관리
           </Link>
         </div>

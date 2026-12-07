@@ -9,6 +9,7 @@ import { normName } from "@/lib/jaber-match";
 import { rosterStore } from "@/lib/hr-store";
 import { checkEmployee } from "@/lib/parser/checks";
 import { explainMismatches, hintContextOf, type HintFix } from "@/lib/parser/mismatch-hints";
+import { withFrom } from "@/components/common/return-bar";
 import { briefIssue } from "@/lib/accountant-mail";
 import type { Issue } from "@/types/payroll";
 import { DEDUCTION_CATEGORIES, EARNING_CATEGORIES, type EmployeePay, type PayCategory, type PayrollBatch } from "@/types/payroll";
@@ -151,7 +152,7 @@ function NameFix({ e, companyCode, onAsk }: { e: EmployeePay; companyCode?: stri
             <Pencil className="size-3.5" /> 이름으로 찾기
           </button>
         )}
-        <Link href="/employees?from=check" className="underline underline-offset-2">
+        <Link href={withFrom("/employees", "check")} className="underline underline-offset-2">
           새로 들어온 직원이에요 (직원 등록)
         </Link>
       </div>

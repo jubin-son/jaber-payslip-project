@@ -2,6 +2,7 @@
 // 발송 관리 > 발송하기: 발송 화면 (시연 수준). 오류가 없는 직원이 대상이 된다.
 // 실제로 알림톡·메일을 보내지는 않고, '보낸 것으로 기록'만 남긴다.
 import Link from "next/link";
+import { withFrom } from "@/components/common/return-bar";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -247,7 +248,7 @@ export function SendClient() {
           {!batch.payDate && (
             <Notice>
               지급일이 비어 있어요. 안내에 &lsquo;지급일 미정&rsquo;으로 나가니, 확인·수정 화면에서 지급일을 입력하는 게 좋아요.{" "}
-              <Link href="/review" className="font-medium underline underline-offset-2">
+              <Link href={withFrom("/review", "send")} className="font-medium underline underline-offset-2">
                 확인·수정 화면으로 가기
               </Link>
             </Notice>
@@ -255,7 +256,7 @@ export function SendClient() {
           {blocked > 0 && (
             <Notice>
               오류가 남은 직원 {blocked}명은 발송 대상에서 빠져요.{" "}
-              <Link href="/review" className="font-medium underline underline-offset-2">
+              <Link href={withFrom("/review", "send")} className="font-medium underline underline-offset-2">
                 확인·수정 화면으로 가기
               </Link>
             </Notice>
@@ -339,7 +340,7 @@ export function SendClient() {
         <Guide
           title="발송할 수 있는 직원이 없어요"
           text={`${batch.companyName}의 직원 ${batch.employees.length}명 모두 오류가 남아 있어요. 확인·수정 화면에서 오류를 고치면 발송할 수 있어요.`}
-          href="/review"
+          href={withFrom("/review", "send")}
           button="담당자 확인·수정으로 가기"
         />
       ) : (
@@ -393,7 +394,7 @@ export function SendClient() {
                       <p className={`rounded-md px-2 py-1.5 text-xs ${note.blocked ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
                         <b>열람 비밀번호 정보 없음 · </b>
                         {note.message}{" "}
-                        <Link href="/employees" className="font-semibold underline underline-offset-2">
+                        <Link href={withFrom("/employees", "send")} className="font-semibold underline underline-offset-2">
                           임직원 관리로 가기
                         </Link>
                       </p>
@@ -403,7 +404,7 @@ export function SendClient() {
                   {!CHANNELS.some((c) => sentAt(e, c)) && !availability(e, "kakao").ok && !availability(e, "mail").ok && (
                     <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
                       보낼 수 없어요. {unsentReason(e).guide}{" "}
-                      <Link href="/employees" className="font-semibold underline underline-offset-2">
+                      <Link href={withFrom("/employees", "send")} className="font-semibold underline underline-offset-2">
                         임직원 관리로 가기
                       </Link>
                     </p>

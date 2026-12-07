@@ -10,6 +10,7 @@ import { useReviewed } from "@/app/payslips/use-reviewed";
 import { useParseResult } from "@/lib/store";
 import { resetReview, signatureOf, useReviewState } from "@/app/review/review-store";
 import { FixList, NumberRow, askText, fixKey, fixesOf } from "./fixes";
+import { withFrom } from "@/components/common/return-bar";
 import { numberProblems } from "@/lib/accountant-mail";
 import { companyOf, settingsStore, useOwner } from "@/lib/hr-store";
 import type { PayrollBatch } from "@/types/payroll";
@@ -124,7 +125,7 @@ export function CheckClient() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
         <Button variant="outline" asChild>
-          <Link href="/review">직접 확인·수정하기</Link>
+          <Link href={withFrom("/review", "check")}>직접 확인·수정하기</Link>
         </Button>
         <Button variant="outline" asChild>
           <Link href="/payslips">

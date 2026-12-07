@@ -2,7 +2,6 @@
 // 임직원 관리: 사업주가 내 사업장 직원을 ① 엑셀 업로드 또는 직접 입력으로 등록하고 ② 목록에서 고친다(회원번호 6자리 자동 부여).
 // 소득 구분(근로소득·사업소득 3.3%)도 직원마다 여기서 정한다. 사업소득으로 정한 직원은 명세서 제목이 '사업소득 지급명세서'가 된다.
 // 명부는 hr-store(localStorage)에 두고, 급여대장을 올리면 이 명부로 직원을 찾는다. 화면에는 내 사업장 직원만 나온다.
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { Download, FileSpreadsheet, Pencil, RotateCcw, Trash2, UserPlus } from "lucide-react";
@@ -165,10 +164,8 @@ export function EmployeesClient() {
   /** 지금 보고 있는 사업장 (사업장이 여러 곳일 때 위에서 고른다) */
   const [picked, setPicked] = useState<string | null>(null);
   /** 확인 화면(/check)에서 '직원 등록'으로 넘어온 경우: 바로 직접 입력을 열고, 끝나면 돌아갈 수 있게 한다 */
-  const [fromCheck, setFromCheck] = useState(false);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("from") === "check") {
-      setFromCheck(true);
       setMode("manual");
     }
   }, []);
@@ -188,14 +185,6 @@ export function EmployeesClient() {
 
   return (
     <div className="flex flex-col gap-6">
-      {fromCheck && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-indigo-50 px-5 py-4 ring-1 ring-indigo-200">
-          <p className="text-sm font-medium text-indigo-950">{fresh.length > 0 ? "등록했어요. 확인 화면으로 돌아가서 이어서 해요." : "직원을 등록하면 확인 화면으로 돌아갈 수 있어요."}</p>
-          <Button asChild variant={fresh.length > 0 ? "default" : "outline"}>
-            <Link href="/check">← 확인 화면으로 돌아가기</Link>
-          </Button>
-        </div>
-      )}
       {owner.workplaces.length > 1 && (
         <div role="tablist" aria-label="사업장" className="flex flex-wrap gap-2">
           {owner.workplaces.map((c) => {
