@@ -2,7 +2,7 @@
 // 업로드 직후 확인 결과 화면. 숫자가 안 맞는 직원이 있을 때만 온다 (없으면 바로 명세서 변환으로 간다).
 // 사장님은 급여대장을 직접 만들지 않아서 내용을 모르므로, 고치게 하지 않고 세무사·노무사에게 보낼 문자·메일을 보여 준다.
 import Link from "next/link";
-import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InquiryDialog } from "@/app/review/review-client";
 import { useEffect, useState } from "react";
@@ -151,9 +151,16 @@ export function CheckClient() {
       {!waiting &&
         asks.map(({ b, extras }) => <AskBlock key={b.id} batch={b} extras={extras} onContact={() => markContacted(true)} />)}
       {waiting && (
-        <button type="button" onClick={() => markContacted(false)} className="self-center text-sm text-muted-foreground underline underline-offset-2">
-          다시 문의하기
-        </button>
+        <div className="flex flex-col items-center gap-3">
+          <Button asChild variant="outline" size="lg" className="h-12 w-full rounded-2xl">
+            <Link href="/upload">
+              <FileUp aria-hidden /> 세무사가 새 파일을 보냈어요
+            </Link>
+          </Button>
+          <button type="button" onClick={() => markContacted(false)} className="text-sm text-muted-foreground underline underline-offset-2">
+            다시 문의하기
+          </button>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
