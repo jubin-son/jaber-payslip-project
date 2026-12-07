@@ -931,6 +931,7 @@ export function InquiryDialog({
   onClose,
   inline = false,
   extras,
+  onContact,
 }: {
   batch: PayrollBatch;
   writer: string;
@@ -944,6 +945,8 @@ export function InquiryDialog({
   inline?: boolean;
   /** 사장님이 모르겠다고 한 항목(이름·지급일 등)을 문의 글에 덧붙일 문장 */
   extras?: string[];
+  /** 전화·메일·문자·복사를 눌렀을 때 (확인 결과 화면에서 다음 단계를 보여 주려고) */
+  onContact?: () => void;
 }) {
   const init = buildInquiry(batch, office ? `${office} ${writer}` : writer, ownerName, extras);
   const [email, setEmail] = useState(initialEmail);
@@ -965,11 +968,13 @@ export function InquiryDialog({
 
   function openMailApp() {
     saveContact();
+    onContact?.();
     window.location.href = mailtoLink(email, subject, body);
     setNote("메일 앱이 열리지 않으면 아래 복사 버튼을 눌러 직접 붙여 넣어 주세요.");
   }
   function openSms() {
     saveContact();
+    onContact?.();
     window.location.href = smsLink(phone, `${subject}\n\n${body}`);
     setNote("컴퓨터에서는 문자 앱이 안 열릴 수 있어요. 그럴 땐 복사 버튼을 눌러 카카오톡·문자에 붙여 넣어 보내세요.");
   }
@@ -989,6 +994,7 @@ export function InquiryDialog({
     try {
       await navigator.clipboard.writeText(`받는 사람: ${email || phone}\n제목: ${subject}\n\n${body}`);
       setNote("복사했어요. 메일에 붙여 넣어 보내세요.");
+      onContact?.();
     } catch {
       setNote("복사하지 못했어요. 아래 내용을 직접 선택해서 복사해 주세요.");
     }
@@ -1036,7 +1042,7 @@ export function InquiryDialog({
           <div className="flex flex-wrap items-center gap-2">
             {phoneOk ? (
               <Button size="lg" asChild>
-                <a href={telLink(phone)} onClick={saveContact}>
+                <a href={telLink(phone)} onClick={() => { saveContact(); onContact?.(); }}>
                   <Phone aria-hidden /> 전화하기
                 </a>
               </Button>

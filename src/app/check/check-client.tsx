@@ -15,7 +15,7 @@ import { numberProblems } from "@/lib/accountant-mail";
 import { companyOf, settingsStore, useOwner } from "@/lib/hr-store";
 import type { PayrollBatch } from "@/types/payroll";
 
-function AskBlock({ batch, extras }: { batch: PayrollBatch; extras: string[] }) {
+function AskBlock({ batch, extras, onContact }: { batch: PayrollBatch; extras: string[]; onContact: () => void }) {
   const settings = settingsStore.use();
   const owner = useOwner();
   const company = companyOf(settings, batch.companyCode);
@@ -26,6 +26,7 @@ function AskBlock({ batch, extras }: { batch: PayrollBatch; extras: string[] }) 
       key={`${batch.id}:${extras.join("|")}`}
       batch={batch}
       extras={extras}
+      onContact={onContact}
       writer={writer}
       office={company?.payrollOffice}
       initialEmail={company?.payrollEmail ?? ""}
@@ -56,6 +57,17 @@ export function CheckClient() {
       setAsked([]);
     }
   }, [sig]);
+  // 전화·메일·문자를 눌렀다면 '문의했어요' 화면으로 바꾼다 (같은 파일일 때만, 이 탭 안에서)
+  const [contacted, setContacted] = useState(false);
+  useEffect(() => {
+    if (!sig) return;
+    setContacted(sessionStorage.getItem("jaber.check.contacted.v1") === sig);
+  }, [sig]);
+  function markContacted(on: boolean) {
+    setContacted(on);
+    if (on) sessionStorage.setItem("jaber.check.contacted.v1", sig);
+    else sessionStorage.removeItem("jaber.check.contacted.v1");
+  }
   function ask(key: string) {
     const keys = [...new Set([...asked, key])];
     setAsked(keys);
@@ -109,29 +121,63 @@ export function CheckClient() {
     );
   }
 
+  const rowCount = asks.reduce((n, a) => n + a.rows.length, 0);
+  const waiting = contacted && hasRows;
+
   return (
     <div className="flex flex-col gap-6">
-      <FixList fixes={fixes} onAsk={(f) => ask(fixKey(f))} />
-      {/* 어느 직원의 무엇이 안 맞는지: 한 줄씩만 (자세한 내용은 아래 보낼 글에 들어 있다) */}
-      {hasRows && (
-        <ul className="flex flex-col divide-y divide-amber-200/70 overflow-hidden rounded-2xl bg-amber-50 ring-1 ring-amber-200">
-          {asks.flatMap(({ rows }) => rows.map(({ e, issues }) => <NumberRow key={e.id} e={e} issues={issues} batches={reviewed.batches} />))}
-        </ul>
+      {waiting && (
+        <section className="flex flex-col items-center gap-2 rounded-3xl bg-white px-6 py-8 text-center shadow-sm ring-1 ring-neutral-200/70">
+          <span className="flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+            <CheckCircle2 className="size-7" />
+          </span>
+          <p className="text-xl font-bold">세무사에게 문의했어요</p>
+          <p className="text-sm text-muted-foreground">답을 받으면 아래에서 고칠 수 있어요</p>
+        </section>
       )}
 
-      {asks.map(({ b, extras }) => (
-        <AskBlock key={b.id} batch={b} extras={extras} />
-      ))}
+      <FixList fixes={fixes} onAsk={(f) => ask(fixKey(f))} />
+
+      {hasRows && (
+        <section className="flex flex-col gap-2">
+          {waiting && <h2 className="px-1 text-base font-bold">고칠 곳 {rowCount}곳</h2>}
+          {/* 어느 직원의 무엇이 안 맞는지: 한 줄씩만 (자세한 내용은 보낼 글에 들어 있다) */}
+          <ul className="flex flex-col divide-y divide-amber-200/70 overflow-hidden rounded-2xl bg-amber-50 ring-1 ring-amber-200">
+            {asks.flatMap(({ rows }) => rows.map(({ e, issues }) => <NumberRow key={e.id} e={e} issues={issues} batches={reviewed.batches} asked={waiting} />))}
+          </ul>
+        </section>
+      )}
+
+      {!waiting &&
+        asks.map(({ b, extras }) => <AskBlock key={b.id} batch={b} extras={extras} onContact={() => markContacted(true)} />)}
+      {waiting && (
+        <button type="button" onClick={() => markContacted(false)} className="self-center text-sm text-muted-foreground underline underline-offset-2">
+          다시 문의하기
+        </button>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-        <Button variant="outline" asChild>
-          <Link href={withFrom("/review", "check")}>직접 확인·수정하기</Link>
-        </Button>
-        <Button variant="outline" asChild>
-          <Link href="/payslips">
-            이 직원은 빼고 다음 <ArrowRight />
-          </Link>
-        </Button>
+        {waiting ? (
+          <div className="flex w-full flex-col items-center gap-2">
+            <Button asChild size="lg" className="h-14 w-full rounded-2xl text-base font-bold">
+              <Link href="/payslips">
+                다음: 명세서 보기 <ArrowRight />
+              </Link>
+            </Button>
+            <p className="text-xs text-muted-foreground">고치지 않은 직원은 명세서에서 빠져요</p>
+          </div>
+        ) : (
+          <>
+            <Button variant="outline" asChild>
+              <Link href={withFrom("/review", "check")}>직접 확인·수정하기</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/payslips">
+                이 직원은 빼고 다음 <ArrowRight />
+              </Link>
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );

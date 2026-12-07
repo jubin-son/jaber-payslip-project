@@ -258,7 +258,7 @@ function setTotal(e: EmployeePay, field: TotalKey, value: number) {
 }
 
 /** 숫자가 안 맞는 직원 한 줄. 사장님이 아는 금액이면 '제가 고칠게요'로 바로 고친다 */
-export function NumberRow({ e, issues, batches }: { e: EmployeePay; issues: Issue[]; batches: PayrollBatch[] }) {
+export function NumberRow({ e, issues, batches, asked = false }: { e: EmployeePay; issues: Issue[]; batches: PayrollBatch[]; asked?: boolean }) {
   const [open, setOpen] = useState(false);
   const hints = open
     ? explainMismatches(e, hintContextOf(batches, e))
@@ -274,7 +274,7 @@ export function NumberRow({ e, issues, batches }: { e: EmployeePay; issues: Issu
           <span className="text-sm text-amber-900">{issues.map((i) => briefIssue(e, i)).join(" · ")}</span>
         </div>
         <button type="button" onClick={() => setOpen(!open)} className="rounded-full bg-white px-4 py-1.5 text-sm font-medium ring-1 ring-amber-300 hover:bg-amber-100">
-          {open ? "닫기" : "제가 고칠게요"}
+          {open ? "닫기" : asked ? "답 받았어요, 고칠게요" : "제가 고칠게요"}
         </button>
       </div>
       {open && (
@@ -306,6 +306,9 @@ export function NumberRow({ e, issues, batches }: { e: EmployeePay; issues: Issu
               ))}
             </div>
           </div>
+          <Link href={withFrom("/review", "check")} className="self-start text-sm text-muted-foreground underline underline-offset-2">
+            여기에 없어요 · 항목별로 직접 고치기 ›
+          </Link>
         </div>
       )}
     </li>
