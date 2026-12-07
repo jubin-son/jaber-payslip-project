@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { withFrom } from "@/components/common/return-bar";
 import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -84,15 +85,11 @@ export function SendClient() {
   // 같은 브라우저에서 연 기록 + 다른 기기에서 연 기록(서버)
   const opens: Record<string, { at: string }> = { ...localOpens };
   if (sendState?.signature === signature) for (const [id, at] of Object.entries(remoteOpens)) opens[id] ??= { at };
-  const selected = ready.find((e) => e.id === selectedId) ?? ready[0] ?? null;
 
   const pickOf = (e: EmployeePay): Pick => picks[e.id] ?? defaultPick(e);
   const sentAt = (e: EmployeePay, c: Channel) => records[e.id]?.[c]?.at;
 
   // 확인 카드 숫자
-  const kakaoOk = ready.filter((e) => availability(e, "kakao").ok).length;
-  const mailOk = ready.filter((e) => availability(e, "mail").ok).length;
-  const noWay = ready.filter((e) => !availability(e, "kakao").ok && !availability(e, "mail").ok);
 
   // 이번에 보낼 것: 선택했고, 보낼 수 있고, 아직 안 보낸 것
   const toSend = ready.flatMap((e) =>
@@ -100,14 +97,12 @@ export function SendClient() {
   );
   const alreadySent = ready.reduce((n, e) => n + CHANNELS.filter((c) => sentAt(e, c)).length, 0);
   const sentPeople = ready.filter((e) => CHANNELS.some((c) => sentAt(e, c)));
-  const openedPeople = sentPeople.filter((e) => opens[e.id]);
 
   // 발송 대상을 겹치지 않게 넷으로 나눈다: 발송 완료(한 곳이라도 보냄) → 보낼 수 없음 → 발송 예정(보낼 곳을 골랐음) → 선택 안 함
   const sentIds = new Set(sentPeople.map((e) => e.id));
   const pendingIds = new Set(toSend.map((i) => i.employeeId));
   const blockedPeople = ready.filter((e) => !sentIds.has(e.id) && !availability(e, "kakao").ok && !availability(e, "mail").ok);
   const pendingPeople = ready.filter((e) => !sentIds.has(e.id) && pendingIds.has(e.id));
-  const idleCount = ready.length - sentPeople.length - blockedPeople.length - pendingPeople.length;
 
   function toggle(e: EmployeePay, c: Channel) {
     const cur = pickOf(e);
@@ -177,11 +172,22 @@ export function SendClient() {
     return d.toISOString().slice(0, 16);
   }
 
+  // 화면 맨 위 한 줄: 총인원 중 몇 명에게 보내는지
+  const total = batch.employees.length;
+  const cantSendCount = blocked + blockedPeople.length;
+  const toSendPeople = pendingPeople.length;
+  const headline =
+    toSendPeople > 0
+      ? `${toSendPeople === total ? `${total}명에게` : `총 ${total}명 중 ${toSendPeople}명에게`} ${sentPeople.length > 0 ? "더 " : ""}보낼게요`
+      : sentPeople.length > 0
+        ? `${sentPeople.length === total ? `${total}명에게` : `총 ${total}명 중 ${sentPeople.length}명에게`} 보냈어요`
+        : "보낼 사람이 없어요";
+  const sendable = ready.filter((e) => !blockedPeople.some((x) => x.id === e.id));
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5 pb-36">
       {batches.length > 1 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">사업장·귀속월</span>
           {batches.map((b, i) => (
             <Button
               key={b.id}
@@ -198,110 +204,71 @@ export function SendClient() {
         </div>
       )}
 
-      {/* 확인 카드: 보내기 전에 한 번 더 볼 것들 */}
-      <Card>
-        <CardHeader>
-          <CardDescription>발송 전 확인</CardDescription>
-          <CardTitle className="text-xl">
-            {batch.companyName} · {periodText(batch.payPeriod)} 급여명세서
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {/* 숫자 상자 6개는 접어 두고, 아래 한 줄(보낼 예정·보낼 수 없음)만 바로 보이게 한다 */}
-          <details className="order-last text-sm">
-            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">귀속월·지급일·연락처 현황 자세히 보기</summary>
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
-            <Stat label="귀속월" value={periodText(batch.payPeriod)} />
-            <Stat label="지급일" value={dateText(batch.payDate)} warn={!batch.payDate} />
-            <Stat label="발송 대상" value={`${ready.length}명`} sub={`직원 ${batch.employees.length}명 중`} />
-            <Stat label="알림톡 가능" value={`${kakaoOk}명`} />
-            <Stat label="메일 가능" value={`${mailOk}명`} />
-            <Stat
-              label="열람 확인"
-              value={sentPeople.length > 0 ? `${openedPeople.length}/${sentPeople.length}명` : "-"}
-              sub={sentPeople.length > 0 ? "발송한 직원 중" : "발송 후 표시돼요"}
-            />
-          </dl>
-          </details>
-
-          {/* 발송 대상 중 어디까지 보냈는지 */}
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <span className="text-muted-foreground">발송 대상 {ready.length}명 중</span>
-            <span className="text-emerald-700 dark:text-emerald-400">
-              발송 완료 <b>{sentPeople.length}</b>명
-            </span>
-            <span>
-              발송 예정 <b>{pendingPeople.length}</b>명
-            </span>
-            {blockedPeople.length > 0 && (
-              <span className="text-red-600 dark:text-red-400">
-                보낼 수 없음 <b>{blockedPeople.length}</b>명
-              </span>
-            )}
-            {idleCount > 0 && (
-              <span className="text-muted-foreground">
-                선택 안 함 <b>{idleCount}</b>명
-              </span>
-            )}
+      {/* 한 줄 요약 */}
+      <section className="flex flex-col gap-1 rounded-3xl bg-white px-6 py-7 shadow-sm ring-1 ring-neutral-200/70">
+        <p className="text-sm text-muted-foreground">
+          {periodText(batch.payPeriod)} · {batch.companyName}
+        </p>
+        <p className="text-2xl font-bold leading-snug">{headline}</p>
+        {sentPeople.length > 0 && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            열람 확인 {sentPeople.filter((e) => opens[e.id]).length}/{sentPeople.length}명
           </p>
+        )}
+      </section>
 
-          {!batch.payDate && (
-            <Notice>
-              지급일이 비어 있어요. 안내에 &lsquo;지급일 미정&rsquo;으로 나가니, 확인·수정 화면에서 지급일을 입력하는 게 좋아요.{" "}
-              <Link href={withFrom("/review", "send")} className="font-medium underline underline-offset-2">
-                확인·수정 화면으로 가기
-              </Link>
-            </Notice>
-          )}
-          {blocked > 0 && (
-            <Notice>
-              오류가 남은 직원 {blocked}명은 발송 대상에서 빠져요.{" "}
-              <Link href={withFrom("/review", "send")} className="font-medium underline underline-offset-2">
-                확인·수정 화면으로 가기
-              </Link>
-            </Notice>
-          )}
-          {noWay.length > 0 && (
-            <Notice>
-              알림톡·메일 어느 쪽으로도 보낼 수 없는 직원이 {noWay.length}명 있어요: {noWay.map((e) => e.name).join(", ")}. 자버 직원연락처
-              매칭을 확인해 주세요.
-            </Notice>
-          )}
-        </CardContent>
-      </Card>
+      {/* 보낼 수 없는 직원: 이유는 눌러서 본다 */}
+      {cantSendCount > 0 && (
+        <details className="group rounded-2xl bg-amber-50 text-sm text-amber-950 ring-1 ring-amber-200">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 font-medium">
+            {cantSendCount}명은 보낼 수 없어요
+            <ChevronRight className="size-5 transition-transform group-open:rotate-90" />
+          </summary>
+          <div className="flex flex-col gap-3 px-5 pb-4">
+            {blocked > 0 && (
+              <p>
+                오류가 남은 직원 {blocked}명이 있어요.{" "}
+                <Link href={withFrom("/review", "send")} className="font-semibold underline underline-offset-2">
+                  확인·수정으로 가기
+                </Link>
+              </p>
+            )}
+            {blockedPeople.map((e) => (
+              <p key={e.id}>
+                <b>{e.name}</b> · {unsentReason(e).guide}{" "}
+                <Link href={withFrom("/employees", "send")} className="font-semibold underline underline-offset-2">
+                  직원 등록하기
+                </Link>
+              </p>
+            ))}
+          </div>
+        </details>
+      )}
+      {!batch.payDate && (
+        <Link href={withFrom("/review", "send")} className="rounded-2xl bg-amber-50 px-5 py-4 text-sm font-medium text-amber-950 ring-1 ring-amber-200">
+          지급일이 비어 있어요. 안내에 &lsquo;지급일 미정&rsquo;으로 나가요 ›
+        </Link>
+      )}
 
-      {/* 발송: 직원이 많아도 내려가지 않게 위쪽에 둔다 */}
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          {mode === "now" || schedule ? (
-            <>
-              {!schedule && (
-                <Button variant="outline" disabled={toSend.length === 0 || sending} onClick={() => setMode("later")}>
-                  예약 발송
-                </Button>
-              )}
-              <Button disabled={toSend.length === 0 || sending} onClick={() => sendItems(toSend)}>
-                {sending ? "발송 중…" : toSend.length > 0 ? `${toSend.length}건 발송하기 (시연)` : "보낼 대상이 없어요"}
-              </Button>
-            </>
-          ) : (
-            <Button variant="ghost" onClick={() => setMode("now")}>
-              예약 그만두기
-            </Button>
-          )}
-        </div>
-      </div>
+      {ready.length === 0 && (
+        <Guide
+          title="발송할 수 있는 직원이 없어요"
+          text={`${batch.companyName}의 직원 ${batch.employees.length}명 모두 오류가 남아 있어요. 확인·수정 화면에서 오류를 고치면 발송할 수 있어요.`}
+          href={withFrom("/review", "send")}
+          button="담당자 확인·수정으로 가기"
+        />
+      )}
 
-      {/* 예약 발송 (시연) */}
+      {/* 예약 */}
       {schedule && (
         <ScheduleRunner at={schedule.at} onFire={fireSchedule}>
-          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-sky-50 px-5 py-4 text-sm text-sky-900 ring-1 ring-sky-200">
             <span>
-              <b>{fmtTime(schedule.at)}</b>에 {schedule.items.length}건을 보낼 예정이에요.
+              <b>{fmtTime(schedule.at)}</b>에 보낼 예정이에요.
             </span>
             <span className="flex gap-2">
               <Button size="sm" variant="outline" disabled={sending} onClick={fireSchedule}>
-                지금 바로 보내기
+                지금 보내기
               </Button>
               <Button size="sm" variant="ghost" onClick={() => cancelSchedule(signature)}>
                 예약 취소
@@ -311,22 +278,22 @@ export function SendClient() {
         </ScheduleRunner>
       )}
       {!schedule && mode === "later" && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-3 py-3 text-sm">
-          <label className="flex items-center gap-2">
-            <span className="font-medium">보낼 시각</span>
-            <input
-              type="datetime-local"
-              value={when}
-              onChange={(ev) => setWhen(ev.target.value)}
-              className="rounded-md border bg-background px-2 py-1"
-            />
+        <div className="flex flex-col gap-3 rounded-2xl bg-white px-5 py-4 text-sm ring-1 ring-neutral-200">
+          <label className="flex flex-col gap-1">
+            <span className="font-medium">언제 보낼까요?</span>
+            <input type="datetime-local" value={when} onChange={(ev) => setWhen(ev.target.value)} className="h-12 rounded-xl border border-neutral-300 px-3 text-base" />
           </label>
-          <Button size="sm" variant="outline" onClick={() => setWhen(localInput(Date.now() + 60_000))}>
-            1분 뒤로 맞추기 (시연)
-          </Button>
-          <Button size="sm" disabled={toSend.length === 0} onClick={reserve}>
-            {toSend.length}건 예약하기
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setWhen(localInput(Date.now() + 60_000))}>
+              1분 뒤 (시연)
+            </Button>
+            <Button size="sm" disabled={toSend.length === 0} onClick={reserve}>
+              예약하기
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setMode("now")}>
+              그만두기
+            </Button>
+          </div>
           {whenError && <span className="text-red-600">{whenError}</span>}
         </div>
       )}
@@ -336,142 +303,116 @@ export function SendClient() {
         </p>
       )}
 
-      {ready.length === 0 ? (
-        <Guide
-          title="발송할 수 있는 직원이 없어요"
-          text={`${batch.companyName}의 직원 ${batch.employees.length}명 모두 오류가 남아 있어요. 확인·수정 화면에서 오류를 고치면 발송할 수 있어요.`}
-          href={withFrom("/review", "send")}
-          button="담당자 확인·수정으로 가기"
-        />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-          {/* 직원별 채널 선택 */}
-          <ul className="flex flex-col gap-2">
-            {ready.map((e) => {
+      {/* 받는 사람: 한 줄씩, 누르면 보내는 방법을 고른다 */}
+      {sendable.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="px-1 text-base font-bold">받는 사람</h2>
+          <ul className="flex flex-col divide-y overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-neutral-200/70">
+            {sendable.map((e) => {
               const pick = pickOf(e);
-              const active = selected?.id === e.id;
+              const open = selectedId === e.id;
+              const sent = CHANNELS.some((c) => sentAt(e, c));
+              const chosen = CHANNELS.filter((c) => pick[c] && availability(e, c).ok);
+              const label = sent ? "보냈어요" : chosen.length > 0 ? chosen.map((c) => CHANNEL_LABEL[c]).join("·") : "보내지 않음";
+              const note = secretNote(e, roster);
               return (
-                <li key={e.id} className={`flex flex-col gap-2 rounded-lg border p-3 ${active ? "border-foreground bg-muted" : ""}`}>
-                  <button type="button" onClick={() => setSelectedId(e.id)} className="flex flex-wrap items-center justify-between gap-2 text-left">
-                    <span className="flex items-center gap-2">
-                      <span className="font-medium">{e.name}</span>
-                      <MatchBadge e={e} />
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {e.match?.status === "matched" ? `${maskPhone(e.match.phone)} · ${maskEmail(e.match.email)}` : "연락처 없음"}
-                    </span>
+                <li key={e.id}>
+                  <button type="button" onClick={() => setSelectedId(open ? null : e.id)} className="flex w-full items-center gap-3 px-6 py-5 text-left hover:bg-neutral-50">
+                    <span className="flex-1 truncate text-base font-semibold">{e.name}</span>
+                    <span className={`text-sm ${sent ? "text-emerald-700" : "text-neutral-500"}`}>{sent ? "✓ " : ""}{label}</span>
+                    <ChevronRight className={`size-5 shrink-0 text-neutral-300 transition-transform ${open ? "rotate-90" : ""}`} />
                   </button>
-
-                  <div className="flex flex-wrap gap-2">
-                    {CHANNELS.map((c) => {
-                      const av = availability(e, c);
-                      const sent = sentAt(e, c);
-                      return (
-                        <div key={c} className="flex flex-col gap-0.5">
-                          <Button
-                            size="sm"
-                            variant={pick[c] && av.ok ? "default" : "outline"}
-                            aria-pressed={pick[c] && av.ok}
-                            disabled={!av.ok || !!sent}
-                            onClick={() => toggle(e, c)}
-                          >
-                            {sent ? "✓ " : ""}
-                            {CHANNEL_LABEL[c]}
-                          </Button>
-                          <span className="text-[11px] text-muted-foreground">
-                            {sent ? `${fmtTime(sent)} 발송(시연)` : av.ok ? (pick[c] ? "보낼 예정" : "보내지 않음") : av.reason}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {(() => {
-                    const note = secretNote(e, roster);
-                    // 아예 보낼 수 없는 직원은 아래 '보낼 수 없어요' 한 줄만 보여 준다 (안내가 두 겹으로 쌓이지 않게)
-                    const cantSend = !CHANNELS.some((c) => sentAt(e, c)) && !availability(e, "kakao").ok && !availability(e, "mail").ok;
-                    return note && !cantSend ? (
-                      <p className={`rounded-md px-2 py-1.5 text-xs ${note.blocked ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
-                        <b>열람 비밀번호 정보 없음 · </b>
-                        {note.message}{" "}
-                        <Link href={withFrom("/employees", "send")} className="font-semibold underline underline-offset-2">
-                          임직원 관리로 가기
-                        </Link>
+                  {open && (
+                    <div className="flex flex-col gap-3 bg-neutral-50 px-6 pb-5 pt-1">
+                      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <MatchBadge e={e} />
+                        {e.match?.status === "matched" ? `${maskPhone(e.match.phone)} · ${maskEmail(e.match.email)}` : "연락처 없음"}
                       </p>
-                    ) : null;
-                  })()}
-
-                  {!CHANNELS.some((c) => sentAt(e, c)) && !availability(e, "kakao").ok && !availability(e, "mail").ok && (
-                    <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
-                      보낼 수 없어요. {unsentReason(e).guide}{" "}
-                      <Link href={withFrom("/employees", "send")} className="font-semibold underline underline-offset-2">
-                        임직원 관리로 가기
-                      </Link>
-                    </p>
+                      <div className="flex flex-wrap gap-2">
+                        {CHANNELS.map((c) => {
+                          const av = availability(e, c);
+                          const done = sentAt(e, c);
+                          return (
+                            <div key={c} className="flex flex-col gap-1">
+                              <Button
+                                variant={pick[c] && av.ok ? "default" : "outline"}
+                                aria-pressed={pick[c] && av.ok}
+                                disabled={!av.ok || !!done}
+                                onClick={() => toggle(e, c)}
+                              >
+                                {done ? "✓ " : ""}
+                                {CHANNEL_LABEL[c]}
+                              </Button>
+                              <span className="text-[11px] text-muted-foreground">
+                                {done ? `${fmtTime(done)} 발송(시연)` : av.ok ? (pick[c] ? "보낼 예정" : "보내지 않음") : av.reason}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {note && !sent && (
+                        <p className={`rounded-xl px-3 py-2 text-xs ${note.blocked ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
+                          <b>열람 비밀번호 정보 없음 · </b>
+                          {note.message}{" "}
+                          <Link href={withFrom("/employees", "send")} className="font-semibold underline underline-offset-2">
+                            임직원 관리로 가기
+                          </Link>
+                        </p>
+                      )}
+                      {sent && (opens[e.id] ? <p className="text-xs text-emerald-700">✓ 열람 확인 · {fmtTime(opens[e.id].at)}</p> : <p className="text-xs text-muted-foreground">아직 안 열었어요</p>)}
+                      <details className="text-sm">
+                        <summary className="cursor-pointer font-medium">받는 모양 미리보기</summary>
+                        <div className="mt-3">
+                          <Preview batch={batch} employee={e} sendState={sendState} signature={signature} />
+                        </div>
+                      </details>
+                    </div>
                   )}
-
-                  {CHANNELS.some((c) => sentAt(e, c)) &&
-                    (opens[e.id] ? (
-                      <p className="text-xs text-emerald-700 dark:text-emerald-400">✓ 열람 확인 · {fmtTime(opens[e.id].at)}</p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">미열람</p>
-                    ))}
                 </li>
               );
             })}
           </ul>
-
-          {/* 미리보기 */}
-          {selected && <Preview batch={batch} employee={selected} sendState={sendState} signature={signature} />}
-        </div>
+        </section>
       )}
 
-      <div className="flex flex-col gap-3 border-t pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="outline" asChild>
-            <Link href="/payslips">← 명세서 변환</Link>
-          </Button>
-          <div className="flex flex-wrap items-center gap-3">
-            {alreadySent > 0 && (
-              <>
-                <span className="text-sm text-muted-foreground">발송(시연) {alreadySent}건 기록됨</span>
-                <Button variant="ghost" size="sm" onClick={clearSent}>
-                  발송·열람 기록 지우기
-                </Button>
-              </>
-            )}
-            <Button variant="outline" asChild>
-              <Link href="/send/history">발송 결과 보기</Link>
-            </Button>
-          </div>
+      <p className="px-1 text-xs text-muted-foreground">
+        시연이라 실제 알림톡·메일은 나가지 않아요. 보내면 명세서 링크가 만들어져 휴대폰에서도 열 수 있어요.
+      </p>
+
+      {/* 아래 고정: 큰 버튼 하나 */}
+      <div className="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 border-t bg-white/95 px-4 pb-5 pt-3 backdrop-blur">
+        <Button
+          size="lg"
+          className="h-14 w-full max-w-xl rounded-2xl text-base font-bold"
+          disabled={toSend.length === 0 || sending}
+          onClick={() => sendItems(toSend)}
+        >
+          {sending ? "보내는 중…" : toSendPeople > 0 ? `${toSendPeople}명에게 보내기` : "보낼 대상이 없어요"}
+        </Button>
+        <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+          {!schedule && toSend.length > 0 && (
+            <button type="button" className="underline underline-offset-2" onClick={() => setMode("later")}>
+              예약해서 보내기
+            </button>
+          )}
+          <Link href="/send/history" className="underline underline-offset-2">
+            발송 결과 보기
+          </Link>
+          <Link href="/payslips" className="underline underline-offset-2">
+            명세서 변환
+          </Link>
+          {alreadySent > 0 && (
+            <button type="button" className="underline underline-offset-2" onClick={clearSent}>
+              발송 기록 지우기
+            </button>
+          )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          시연이라 실제 알림톡·메일은 나가지 않아요. 보내면 명세서 링크가 만들어져 휴대폰에서도 열 수 있고, 직원이 열면 &lsquo;열람&rsquo;으로 표시돼요.
-        </p>
       </div>
     </div>
   );
 }
 
 // ---------- 조각들 ----------
-
-function Stat({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: boolean }) {
-  return (
-    <div className={`flex flex-col gap-0.5 rounded-lg border p-2 ${warn ? "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40" : ""}`}>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{value}</dd>
-      {sub && <span className="text-[11px] text-muted-foreground">{sub}</span>}
-    </div>
-  );
-}
-
-function Notice({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-      {children}
-    </div>
-  );
-}
 
 function MatchBadge({ e }: { e: EmployeePay }) {
   const m = e.match;
