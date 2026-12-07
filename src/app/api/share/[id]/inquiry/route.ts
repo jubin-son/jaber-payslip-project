@@ -16,7 +16,7 @@ export async function POST(req: Request, { params }: Ctx) {
   try {
     const row = await getShare(id);
     if (!row) return NextResponse.json({}, { status: 404 });
-    if (!matchesSecret(row.secret_births, row.secret_phone_tails, secret)) return NextResponse.json({}, { status: 401 });
+    if (!matchesSecret(row.secret_births, secret)) return NextResponse.json({}, { status: 401 });
     if ((await countInquiries(id)) >= MAX_INQUIRIES_PER_SLIP) return NextResponse.json({}, { status: 429 });
     await addInquiry({ share_id: id, ...inquiry });
     return NextResponse.json({ ok: true });

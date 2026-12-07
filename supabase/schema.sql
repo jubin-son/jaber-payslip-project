@@ -5,8 +5,8 @@ create table if not exists public.shared_payslips (
   signature text not null,                      -- 어떤 급여대장 파일에서 만든 명세서인지
   employee_id text not null,                    -- 앱 안 직원 id
   payload jsonb not null,                       -- 명세서 한 장을 그리는 데 필요한 값 (본인 확인 뒤에만 내려준다)
-  secret_births text[] not null default '{}',   -- 본인 확인용 생년월일 8자리 (브라우저로 내려가지 않는다)
-  secret_phone_tails text[] not null default '{}', -- 본인 확인용 휴대폰 뒤 4자리
+  secret_births text[] not null default '{}',   -- 본인 확인용 생년월일 6자리(예전 8자리 값도 6자리로 맞춰 비교) (브라우저로 내려가지 않는다)
+  secret_phone_tails text[] not null default '{}', -- 쓰지 않음(예전 휴대폰 뒤 4자리)
   failed_attempts int not null default 0,       -- 비밀번호를 틀린 횟수. 너무 많으면 잠근다
   created_at timestamptz not null default now(),
   opened_at timestamptz                         -- 직원이 처음 연 시각
