@@ -59,10 +59,11 @@ export function PdfHint({
         ) : (
           <>PDF 화면이 열리면 공유 버튼을 눌러 ‘파일에 저장’을 골라 주세요. 안 되면 Safari에서 열어 저장해 주세요.</>
         )}
-        {localOnly && " 이 기록은 지금 브라우저에만 있어서, 다른 브라우저에서는 급여대장을 다시 올려야 해요."}
+        {localOnly && " 이 화면은 지금 브라우저에만 저장돼 있어서 다른 브라우저로 열면 보이지 않아요."}
       </p>
       <div className="flex flex-wrap gap-2">
-        {env.app === "kakao" && (
+        {/* 이 브라우저에만 있는 기록은 다른 브라우저에서 열면 '찾을 수 없어요'가 나와서 버튼을 숨긴다 */}
+        {env.app === "kakao" && !localOnly && (
           <Button
             size="xs"
             variant="outline"

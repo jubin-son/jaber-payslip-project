@@ -2,6 +2,7 @@
 // 브라우저 쪽: 명세서 내용을 서버(api/pdf)에 보내 PDF 파일로 받는다. 인쇄 창을 쓰지 않는다.
 // - 보통 브라우저(컴퓨터·휴대폰 Safari·Chrome): 파일로 바로 내려받는다
 // - 카카오톡·네이버 같은 앱 안의 브라우저: 내려받기가 막혀 있어서 PDF 화면을 그대로 연다. 거기서 공유 버튼으로 저장한다
+//   아이폰 카톡은 폼 제출로 받은 PDF를 빈 화면으로 보여 줘서, 서버에서 PDF 링크를 받아 그 링크로 이동한다
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { PdfSheet } from "./payslip-pdf";
 
@@ -30,7 +31,22 @@ export function usePdfEnv(): PdfEnv {
   );
 }
 
-/** 앱 안의 브라우저: 폼을 제출해 PDF 화면으로 이동한다 (fetch로 받은 파일은 저장할 방법이 없다) */
+/** 앱 안의 브라우저: 15분 동안 열리는 PDF 링크를 받아 그리로 이동한다. 링크를 못 만들면 null */
+async function pdfLink(fileName: string, sheets: PdfSheet[]): Promise<string | null> {
+  try {
+    const res = await fetch("/api/pdf/link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileName, sheets }),
+    });
+    if (!res.ok) return null;
+    return ((await res.json()) as { url?: string }).url ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 링크를 못 만들 때(여러 명 한꺼번에 등): 폼을 제출해 PDF 화면으로 이동한다 */
 function openInPage(fileName: string, sheets: PdfSheet[]) {
   const form = document.createElement("form");
   form.method = "POST";
@@ -71,11 +87,15 @@ export function useSavePdf() {
 
   const save = useCallback(async (fileName: string, sheets: PdfSheet[]) => {
     setError(null);
+    setBusy(true);
     if (readEnv().app) {
-      openInPage(fileName, sheets);
+      const url = await pdfLink(fileName, sheets);
+      if (url) window.location.href = url;
+      else openInPage(fileName, sheets);
+      // 이동하는 동안 버튼을 다시 누를 수 있게 잠깐 뒤에 풀어 준다
+      setTimeout(() => setBusy(false), 3000);
       return;
     }
-    setBusy(true);
     try {
       await download(fileName, sheets);
     } catch {

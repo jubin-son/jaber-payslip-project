@@ -145,3 +145,37 @@ export async function renderPayslipsPdf(sheets: PdfSheet[], title: string): Prom
     </Document>,
   );
 }
+
+const MAX_SHEETS = 300;
+
+/** 브라우저가 보낸 명세서 목록이 PDF로 만들 수 있는 모양인지 */
+export function isValidSheets(sheets: unknown): sheets is PdfSheet[] {
+  return (
+    Array.isArray(sheets) &&
+    sheets.length > 0 &&
+    sheets.length <= MAX_SHEETS &&
+    sheets.every((sh) => sh?.batch && sh?.employee && sh?.context)
+  );
+}
+
+/** 파일 이름에 못 쓰는 글자를 뺀다 */
+export const safeName = (name: string) => name.replace(/[\\/:*?"<>|\r\n]+/g, " ").trim().slice(0, 120) || "급여명세서";
+
+/** PDF를 만들어 응답으로 돌려준다. inline: 화면에 열기 / 아니면 내려받기 */
+export async function pdfResponse(sheets: PdfSheet[], name: string, inline: boolean): Promise<Response> {
+  const fileName = `${safeName(name)}.pdf`;
+  try {
+    const pdf = await renderPayslipsPdf(sheets, fileName.replace(/\.pdf$/, ""));
+    return new Response(new Uint8Array(pdf), {
+      headers: {
+        "Content-Type": "application/pdf",
+        // 한글 파일 이름은 filename*로 보낸다. filename은 한글을 못 읽는 오래된 브라우저용
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="payslip.pdf"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (err) {
+    console.error("PDF 만들기 실패", err);
+    return new Response("PDF를 만들지 못했어요.", { status: 500 });
+  }
+}
