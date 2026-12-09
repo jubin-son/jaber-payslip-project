@@ -920,7 +920,7 @@ function InquiryButton({ batch, tone = "red" }: { batch: PayrollBatch; tone?: "r
   );
 }
 
-function InquiryDialog({
+export function InquiryDialog({
   batch,
   writer,
   office,
@@ -929,6 +929,9 @@ function InquiryDialog({
   ownerName,
   companyCode,
   onClose,
+  inline = false,
+  extras,
+  onContact,
 }: {
   batch: PayrollBatch;
   writer: string;
@@ -937,9 +940,15 @@ function InquiryDialog({
   initialPhone: string;
   ownerName?: string;
   companyCode?: string;
-  onClose: () => void;
+  onClose?: () => void;
+  /** true면 팝업이 아니라 화면에 그대로 펼친다 (확인 결과 화면). 안내 문장을 줄이고 버튼에 글자를 붙인다 */
+  inline?: boolean;
+  /** 사장님이 모르겠다고 한 항목(이름·지급일 등)을 문의 글에 덧붙일 문장 */
+  extras?: string[];
+  /** 전화·메일·문자·복사를 눌렀을 때 (확인 결과 화면에서 다음 단계를 보여 주려고) */
+  onContact?: () => void;
 }) {
-  const init = buildInquiry(batch, office ? `${office} ${writer}` : writer, ownerName);
+  const init = buildInquiry(batch, office ? `${office} ${writer}` : writer, ownerName, extras);
   const [email, setEmail] = useState(initialEmail);
   const [phone, setPhone] = useState(initialPhone);
   const [subject, setSubject] = useState(init.subject);
@@ -951,18 +960,21 @@ function InquiryDialog({
   const box = "w-full rounded-lg border bg-white px-3 py-2 text-sm";
 
   useEffect(() => {
+    if (inline || !onClose) return;
     const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [inline, onClose]);
 
   function openMailApp() {
     saveContact();
+    onContact?.();
     window.location.href = mailtoLink(email, subject, body);
     setNote("메일 앱이 열리지 않으면 아래 복사 버튼을 눌러 직접 붙여 넣어 주세요.");
   }
   function openSms() {
     saveContact();
+    onContact?.();
     window.location.href = smsLink(phone, `${subject}\n\n${body}`);
     setNote("컴퓨터에서는 문자 앱이 안 열릴 수 있어요. 그럴 땐 복사 버튼을 눌러 카카오톡·문자에 붙여 넣어 보내세요.");
   }
@@ -982,14 +994,18 @@ function InquiryDialog({
     try {
       await navigator.clipboard.writeText(`받는 사람: ${email || phone}\n제목: ${subject}\n\n${body}`);
       setNote("복사했어요. 메일에 붙여 넣어 보내세요.");
+      onContact?.();
     } catch {
       setNote("복사하지 못했어요. 아래 내용을 직접 선택해서 복사해 주세요.");
     }
   }
 
-  return (
-    <div role="dialog" aria-modal="true" aria-label={`${writer}에게 문의 보내기`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={(ev) => ev.stopPropagation()}>
+  const card = (
+    <div
+      className={inline ? "flex w-full flex-col gap-4 rounded-3xl bg-white p-6 shadow-[0_4px_24px_rgba(0,0,0,0.05)] ring-1 ring-neutral-200/70" : "flex max-h-[90vh] w-full max-w-2xl flex-col gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"}
+      onClick={inline ? undefined : (ev) => ev.stopPropagation()}
+    >
+        {!inline && (
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-bold">{writer}에게 문의 보내기</h2>
           <p className="text-sm text-muted-foreground">
@@ -997,6 +1013,7 @@ function InquiryDialog({
             직원 이름과 금액만 들어 있고, 주민번호·연락처는 들어 있지 않아요.
           </p>
         </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
             메일 주소 ({office ? `${office} ` : ""}{writer})
@@ -1018,9 +1035,33 @@ function InquiryDialog({
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
           내용
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={14} className={`${box} leading-relaxed`} />
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={inline ? 11 : 14} className={`${box} leading-relaxed`} />
         </label>
         {note && <p role="status" className="text-sm text-emerald-700">{note}</p>}
+        {inline ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {phoneOk ? (
+              <Button size="lg" asChild>
+                <a href={telLink(phone)} onClick={() => { saveContact(); onContact?.(); }}>
+                  <Phone aria-hidden /> 전화하기
+                </a>
+              </Button>
+            ) : (
+              <Button type="button" size="lg" disabled>
+                <Phone aria-hidden /> 전화하기
+              </Button>
+            )}
+            <Button type="button" size="lg" variant="outline" disabled={!emailOk} onClick={openMailApp}>
+              <Send aria-hidden /> 메일로 보내기
+            </Button>
+            <Button type="button" size="lg" variant="outline" disabled={!phoneOk} onClick={openSms}>
+              <MessageSquare aria-hidden /> 문자로 보내기
+            </Button>
+            <Button type="button" size="lg" variant="outline" onClick={copy}>
+              <Copy aria-hidden /> 복사하기
+            </Button>
+          </div>
+        ) : (
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="ghost" size="icon-lg" onClick={onClose} aria-label="닫기" title="닫기">
             <X aria-hidden className="size-5" />
@@ -1042,8 +1083,14 @@ function InquiryDialog({
             <Send aria-hidden className="size-5" />
           </Button>
         </div>
-        {!emailOk && !phoneOk && <p className="-mt-2 text-right text-xs text-muted-foreground">메일 주소나 연락처를 넣으면 보낼 수 있어요. 모르면 복사 버튼으로 카카오톡 등에 붙여 넣어도 돼요.</p>}
-      </div>
+        )}
+        {!emailOk && !phoneOk && <p className={`-mt-2 text-xs text-muted-foreground ${inline ? "" : "text-right"}`}>메일 주소나 연락처를 넣으면 보낼 수 있어요. 모르면 복사 버튼으로 카카오톡 등에 붙여 넣어도 돼요.</p>}
+    </div>
+  );
+  if (inline) return card;
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`${writer}에게 문의 보내기`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      {card}
     </div>
   );
 }

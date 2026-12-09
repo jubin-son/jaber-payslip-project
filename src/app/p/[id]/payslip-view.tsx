@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PayslipCard, useStatementContext } from "@/app/payslips/payslip-card";
+import { ReturnBar } from "@/components/common/return-bar";
 import { recordOpened } from "@/app/send/send-store";
 import { periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ function PayslipWithActions({
       {/* React가 <head>의 제목으로 올려 준다. Next.js 기본 제목보다 우선한다 */}
       <title>{fileName}</title>
       <PayslipCard batch={batch} employee={employee} context={context} />
+      <ReturnBar />
       {/* 인쇄·PDF에는 나오지 않는 영역 */}
       <div className="mx-auto mt-4 flex w-full max-w-2xl flex-col items-center gap-2 print:hidden">
         <Button disabled={pdf.busy} onClick={() => void pdf.save(fileName, [payloadOf(batch, employee, context ?? localCtx)])}>
