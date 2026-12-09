@@ -77,6 +77,8 @@ export function DashboardClient() {
       </div>
       {/* 보기 조건 */}
       <div className="flex flex-wrap items-center gap-3 text-sm">
+        {/* 사업장이 하나뿐이면 고를 게 없어서 숨긴다 */}
+        {companies.length > 1 && (
         <label className="flex items-center gap-2">
           <span className="text-muted-foreground">사업장</span>
           <select value={sel} onChange={(e) => setCompany(e.target.value)} className="rounded-lg border bg-white px-3 py-1.5">
@@ -88,6 +90,7 @@ export function DashboardClient() {
             ))}
           </select>
         </label>
+        )}
         {tab === "all" && (
         <label className="flex items-center gap-2">
           <span className="text-muted-foreground">기준월</span>
@@ -100,16 +103,17 @@ export function DashboardClient() {
           </select>
         </label>
         )}
-        {tab === "all" && <span className="text-muted-foreground">{prev ? `${periodText(prev.period)}과 비교` : "비교할 이전 달이 아직 없어요"}</span>}
       </div>
 
       {tab === "employee" ? (
         <EmployeeView histories={employeeHistories(archive, sel || undefined)} empKey={empKey} onPick={setEmpKey} />
       ) : (
       <>
+      {/* 이번 달에 달라진 점을 맨 위에 보여 준다. 비교할 지난달이 없으면 한눈에 보기 아래에 안내만 둔다 */}
+      {prev && <Highlights cur={cur} prev={prev} />}
       <Summary cur={cur} prev={prev} />
+      {!prev && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">다음 달 명세서를 변환하면 지난달과 비교한 변동이 여기에 나와요.</CardContent></Card>}
       <Trend stats={stats} curPeriod={cur.period} />
-      {prev ? <Highlights cur={cur} prev={prev} /> : <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">다음 달 명세서를 변환하면 지난달과 비교한 변동이 여기에 나와요.</CardContent></Card>}
       {(prev || (!sel && Object.keys(cur.byCompany).length > 1)) && (
         <details className="group rounded-xl border bg-white">
           <summary className="cursor-pointer select-none px-5 py-4 text-sm font-semibold text-neutral-600 hover:text-neutral-900">
@@ -123,10 +127,6 @@ export function DashboardClient() {
       )}
       </>
       )}
-
-      <p className="text-xs text-muted-foreground">
-        명세서 변환 화면에서 오류 없는 직원만 저장돼요. 기록은 이 브라우저에 있어서, 다른 기기에서 보려면 저장소(Supabase) 연결이 필요해요.
-      </p>
     </div>
   );
 }
@@ -217,42 +217,33 @@ function Highlights({ cur, prev }: { cur: MonthStat; prev: MonthStat }) {
   );
 }
 
-/** 연도를 골라 1월~12월 막대로 보여 준다 (기록이 없는 달은 빈 칸). 선택한 달이 진하게 */
+/** 기록이 있는 달만 막대로 보여 준다 (최근 12개월까지). 선택한 달이 진하게 */
 function MonthBars({ points, curPeriod, height = "h-48" }: { points: { period: string; value: number; title: string }[]; curPeriod?: string; height?: string }) {
-  const years = [...new Set(points.map((p) => p.period.slice(0, 4)))].sort();
-  const [picked, setPicked] = useState<string | null>(null);
-  const year = picked && years.includes(picked) ? picked : (curPeriod?.slice(0, 4) ?? years[years.length - 1]);
-  const max = Math.max(...points.filter((p) => p.period.startsWith(year)).map((p) => p.value), 1);
+  const shown = [...points].sort((a, b) => a.period.localeCompare(b.period)).slice(-12);
+  const max = Math.max(...shown.map((p) => p.value), 1);
+  const multiYear = new Set(shown.map((p) => p.period.slice(0, 4))).size > 1;
+  // 여러 해에 걸치면 해가 바뀌는 달(과 맨 앞 달)에만 연도를 붙인다: "25년 12월", "26년 1월", "2월"
+  const label = (period: string, i: number) => {
+    const m = `${Number(period.slice(5))}월`;
+    return multiYear && (i === 0 || shown[i - 1].period.slice(0, 4) !== period.slice(0, 4)) ? `${period.slice(2, 4)}년 ${m}` : m;
+  };
   return (
-    <div className="flex flex-col gap-3">
-      {years.length > 1 && (
-        <div className="flex gap-1 text-sm">
-          {years.map((y) => (
-            <Button key={y} size="sm" variant={y === year ? "default" : "outline"} onClick={() => setPicked(y)}>
-              {y}년
-            </Button>
-          ))}
-        </div>
-      )}
-      <ul className={`flex ${height} items-end gap-0.5 pb-1 sm:gap-2`}>
-        {Array.from({ length: 12 }, (_, i) => {
-          const period = `${year}-${String(i + 1).padStart(2, "0")}`;
-          const pt = points.find((p) => p.period === period);
-          const on = period === curPeriod;
-          return (
-            <li key={period} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 sm:min-w-9">
-              {pt && <span className={`text-[10px] tabular-nums text-muted-foreground ${on ? "" : "hidden sm:inline"}`}>{Math.round(pt.value / 10000).toLocaleString("ko-KR")}만</span>}
-              <div
-                className={`w-full max-w-12 rounded-t-md ${pt ? (on ? "bg-indigo-600" : "bg-indigo-300") : "bg-neutral-100"}`}
-                style={{ height: pt ? `${Math.max((pt.value / max) * 75, 2)}%` : "2%" }}
-                title={pt?.title ?? `${i + 1}월 기록 없음`}
-              />
-              <span className={`text-[11px] sm:text-xs ${on ? "font-bold" : "text-muted-foreground"}`}>{i + 1}월</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <ul className={`flex ${height} items-end justify-center gap-2 pb-1 sm:gap-4`}>
+      {shown.map((pt, i) => {
+        const on = pt.period === curPeriod;
+        return (
+          <li key={pt.period} className="flex h-full w-12 min-w-0 flex-col items-center justify-end gap-1 sm:w-16">
+            <span className={`text-[11px] tabular-nums ${on ? "font-semibold" : "text-muted-foreground"}`}>{Math.round(pt.value / 10000).toLocaleString("ko-KR")}만</span>
+            <div
+              className={`w-full rounded-t-md ${on ? "bg-indigo-600" : "bg-indigo-300"}`}
+              style={{ height: `${Math.max((pt.value / max) * 75, 2)}%` }}
+              title={pt.title}
+            />
+            <span className={`whitespace-nowrap text-[11px] sm:text-xs ${on ? "font-bold" : "text-muted-foreground"}`}>{label(pt.period, i)}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -261,7 +252,6 @@ function Trend({ stats, curPeriod }: { stats: MonthStat[]; curPeriod: string }) 
     <Card>
       <CardHeader>
         <CardTitle>월별 실지급액 추이</CardTitle>
-        <CardDescription>달마다 직원에게 실제로 나간 금액의 합계예요. 연도를 골라 1월~12월을 볼 수 있어요.</CardDescription>
       </CardHeader>
       <CardContent>
         <MonthBars
@@ -503,14 +493,15 @@ function EmployeeDetail({ h }: { h: EmployeeHistory }) {
           />
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>항목별 변화</CardTitle>
-          <CardDescription>
+      {/* 항목이 많아 길어서 기본은 접어 둔다. 대시보드의 '자세한 표 보기'와 같은 모양 */}
+      <details className="group rounded-xl border bg-white">
+        <summary className="cursor-pointer select-none px-5 py-4 text-sm font-semibold text-neutral-600 hover:text-neutral-900">
+          항목별 변화 보기 (기본급·수당·공제)
+        </summary>
+        <div className="overflow-x-auto border-t px-5 py-4">
+          <p className="mb-2 text-sm text-muted-foreground">
             최근 {Math.min(range, h.months.length)}개월이에요. 작은 글씨는 바로 앞 달과의 차이예요.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
+          </p>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
@@ -538,8 +529,8 @@ function EmployeeDetail({ h }: { h: EmployeeHistory }) {
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </details>
     </div>
   );
 }
