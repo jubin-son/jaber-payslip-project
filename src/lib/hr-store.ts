@@ -134,7 +134,9 @@ export function addWorkplace(input: { code: string } | { company: Omit<JaberComp
     const list = newCompanyStore.get();
     const max = list.reduce((n, c) => Math.max(n, Number(c.code.replace(/\D/g, "")) || 0), 9000);
     code = `JB-${max + 1}`;
-    const today = new Date().toISOString().slice(0, 10);
+    // toISOString은 세계 표준시(UTC)라 한국 아침 9시 전에는 전날이 된다. 이 브라우저의 날짜로 만든다
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     newCompanyStore.set((l) => [...l, { ...input.company, code, joinedAt: today }]);
   }
   const login = ownerStore.get();

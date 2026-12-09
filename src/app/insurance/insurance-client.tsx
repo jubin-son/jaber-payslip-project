@@ -8,9 +8,8 @@ import { useArchive } from "@/lib/archive-store";
 import { toggleInsuranceDone, useInsuranceDone } from "@/lib/insurance-done-store";
 import { daysLeft, insuranceTasks, type InsuranceTask } from "@/lib/insurance-tasks";
 
-/** 오늘 "YYYY-MM-DD" (이 브라우저의 날짜) */
-function todayText() {
-  const d = new Date();
+/** "YYYY-MM-DD" (이 브라우저의 날짜, 한국이면 한국 날짜). 기본은 오늘 */
+function todayText(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
@@ -78,7 +77,8 @@ export function InsuranceClient() {
         <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
           <span className="text-sm font-medium text-neutral-700">{dateText(t.deadline)}까지</span>
           {isDone ? (
-            <span className="text-xs text-emerald-700">{dateText(done[t.id].slice(0, 10))} 신고함</span>
+            <span className="text-xs text-emerald-700">{/* 끝낸 시각은 세계 표준시(UTC)로 저장돼 있어서, 앞 10글자를 그대로 쓰면 한국 아침 9시 전에는 전날로 보인다 */}
+            {dateText(todayText(new Date(done[t.id])))} 신고함</span>
           ) : (
             <DueTag days={daysLeft(t.deadline, today)} />
           )}
