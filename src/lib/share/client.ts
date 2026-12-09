@@ -2,7 +2,7 @@
 // 브라우저 쪽: 발송할 때 직원 명세서를 서버(Supabase)에 올리고, 다른 기기에서 열 때 받아 온다.
 // 서버에 키가 없으면 올리기를 건너뛰고(enabled: false) 지금처럼 같은 브라우저 안에서만 열린다.
 import { useEffect, useState } from "react";
-import { birthCandidates, phoneTailCandidates } from "@/app/p/[id]/verify";
+import { birthCandidates } from "@/app/p/[id]/verify";
 import type { StatementContext } from "@/lib/wage-statement";
 import type { EmployeePay, PayItem, PayrollBatch } from "@/types/payroll";
 
@@ -42,7 +42,6 @@ export type PublishItem = {
   payload: SharePayload;
   /** 본인 확인 후보. 급여대장·명부에서 모은 값 */
   births: (string | undefined)[];
-  phones: (string | undefined)[];
 };
 
 /** 서버에 올린다. 서버에 키가 없으면 { enabled: false } */
@@ -57,7 +56,6 @@ export async function publishShares(signature: string, items: PublishItem[]): Pr
         employeeId: i.employeeId,
         payload: i.payload,
         births: birthCandidates(...i.births),
-        phoneTails: phoneTailCandidates(...i.phones),
       })),
     }),
   });

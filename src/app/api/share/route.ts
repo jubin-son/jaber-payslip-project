@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { isShareEnabled, upsertShares } from "@/lib/share/server";
 
-type Item = { id: string; employeeId: string; payload: unknown; births: string[]; phoneTails: string[] };
+type Item = { id: string; employeeId: string; payload: unknown; births: string[] };
 
 const ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const onlyDigits = (xs: unknown, len: number) =>
@@ -21,8 +21,8 @@ export async function POST(req: Request) {
       signature: body.signature!,
       employee_id: i.employeeId,
       payload: i.payload,
-      secret_births: onlyDigits(i.births, 8),
-      secret_phone_tails: onlyDigits(i.phoneTails, 4),
+      secret_births: onlyDigits(i.births, 6),
+      secret_phone_tails: [],
     }));
   try {
     await upsertShares(rows);
