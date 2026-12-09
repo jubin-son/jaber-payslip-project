@@ -1,14 +1,20 @@
 "use client";
-// 사장님 화면 오른쪽 아래 '자버 도우미' 챗봇. 앱 쓰는 법과 명세서 항목 뜻을 물어볼 수 있다.
+// 사장님 화면 오른쪽 아래 '자버 도우미' 챗봇. 앱 쓰는 법, 명세서 항목 뜻, 내 사업장 인건비 변화를 물어볼 수 있다.
 // 대화는 이 화면에만 있고(새로고침하면 사라짐) 서버(api/chat)는 Gemini에 물어 답만 돌려준다.
+// 내 사업장 숫자는 이름을 별칭으로 바꿔 보내고, 답이 오면 이 화면에서 실제 이름으로 되돌린다(lib/ai/chat-context.ts).
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { buildChatContext, ownedArchive, restoreNames } from "@/lib/ai/chat-context";
+import { useArchive } from "@/lib/archive-store";
+import { useOwner } from "@/lib/hr-store";
 
 type Turn = { role: "user" | "model"; text: string };
 
 const SUGGESTIONS = ["처음인데 뭐부터 하면 돼요?", "빨간 표시는 뭘 고치라는 거예요?", "식대 비과세가 뭐예요?", "4대보험 신고는 언제 해요?"];
+/** 명세서 기록이 있을 때 맨 앞에 보이는 질문 */
+const NUMBER_SUGGESTIONS = ["이번 달 인건비가 지난달보다 왜 달라졌어요?", "이번 달 공제 합계는 얼마예요?"];
 
 /** 답에 섞여 오는 **굵게**만 살리고 나머지는 글자 그대로 보여 준다 */
 function Rich({ text }: { text: string }) {
@@ -30,6 +36,10 @@ export function ChatWidget() {
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const all = useArchive();
+  const owner = useOwner();
+  const context = useMemo(() => (all && owner ? buildChatContext(ownedArchive(all, owner)) : null), [all, owner]);
+  const suggestions = context ? [...NUMBER_SUGGESTIONS, ...SUGGESTIONS.slice(0, 2)] : SUGGESTIONS;
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -50,10 +60,11 @@ export function ChatWidget() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next, page: pathname }),
+        body: JSON.stringify({ messages: next, page: pathname, context: context?.text ?? "" }),
       });
       if (res.ok) {
         const { text } = (await res.json()) as { text: string };
+        // 다음 질문 때 대화가 다시 서버로 가므로, 저장은 별칭 그대로 하고 보여 줄 때만 이름으로 바꾼다
         setTurns([...next, { role: "model", text }]);
       } else {
         setError(res.status === 501 ? "챗봇이 아직 준비되지 않았어요." : (await res.text()) || "답을 받지 못했어요. 다시 물어봐 주세요.");
@@ -86,7 +97,7 @@ export function ChatWidget() {
       <header className="flex items-center justify-between border-b px-4 py-3">
         <div>
           <p className="font-semibold">자버 도우미</p>
-          <p className="text-xs text-muted-foreground">앱 쓰는 법, 명세서 항목 뜻을 물어보세요</p>
+          <p className="text-xs text-muted-foreground">앱 쓰는 법, 항목 뜻, 내 인건비 변화를 물어보세요</p>
         </div>
         <Button size="icon-sm" variant="ghost" aria-label="닫기" onClick={() => setOpen(false)}>
           <X />
@@ -97,7 +108,7 @@ export function ChatWidget() {
         {turns.length === 0 && (
           <div className="flex flex-col gap-2">
             <p className="text-muted-foreground">무엇이 궁금하세요?</p>
-            {SUGGESTIONS.map((s) => (
+            {suggestions.map((s) => (
               <button
                 key={s}
                 type="button"
@@ -116,7 +127,7 @@ export function ChatWidget() {
               t.role === "user" ? "self-end bg-indigo-600 text-white" : "self-start border bg-white"
             }`}
           >
-            {t.role === "model" ? <Rich text={t.text} /> : t.text}
+            {t.role === "model" ? <Rich text={context ? restoreNames(t.text, context.names) : t.text} /> : t.text}
           </div>
         ))}
         {busy && <p className="self-start text-muted-foreground">생각하는 중…</p>}

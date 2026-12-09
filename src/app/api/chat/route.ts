@@ -1,6 +1,6 @@
 // 챗봇: 화면의 대화를 받아 Gemini에게 묻고 답을 돌려준다. 대화는 저장하지 않는다.
 // 키(GEMINI_API_KEY)가 없으면 501을 돌려주고 화면은 '준비 중'을 보여 준다.
-import { CHAT_SYSTEM_PROMPT } from "@/lib/ai/chat-prompt";
+import { CHAT_SYSTEM_PROMPT, payrollContextPrompt } from "@/lib/ai/chat-prompt";
 import { askGemini, GeminiError, isGeminiEnabled, type GeminiTurn } from "@/lib/ai/gemini";
 
 export const runtime = "nodejs";
@@ -8,11 +8,12 @@ export const runtime = "nodejs";
 const MAX_TURNS = 20;
 const MAX_CHARS = 1000; // 한 번에 보내는 질문 길이
 const MAX_TOTAL = 8000; // 대화 전체 길이
+const MAX_CONTEXT = 8000; // 내 사업장 숫자 요약 길이
 
 export async function POST(req: Request) {
   if (!isGeminiEnabled()) return new Response("챗봇이 아직 준비되지 않았어요.", { status: 501 });
 
-  let body: { messages?: GeminiTurn[]; page?: string };
+  let body: { messages?: GeminiTurn[]; page?: string; context?: string };
   try {
     body = await req.json();
   } catch {
@@ -29,7 +30,11 @@ export async function POST(req: Request) {
   while (total > MAX_TOTAL && turns.length > 1) total -= turns.shift()!.text.length;
 
   const page = typeof body.page === "string" ? body.page.slice(0, 60) : "";
-  const system = page ? `${CHAT_SYSTEM_PROMPT}\n\n(사용자가 지금 보고 있는 화면 주소: ${page})` : CHAT_SYSTEM_PROMPT;
+  // 브라우저가 만든 '내 사업장 숫자' 요약 (이름은 별칭으로 바뀌어 온다. lib/ai/chat-context.ts)
+  const context = typeof body.context === "string" ? body.context.slice(0, MAX_CONTEXT) : "";
+  const system = [CHAT_SYSTEM_PROMPT, payrollContextPrompt(context), page && `(사용자가 지금 보고 있는 화면 주소: ${page})`]
+    .filter(Boolean)
+    .join("\n\n");
 
   try {
     return Response.json({ text: await askGemini({ system, turns }) });
