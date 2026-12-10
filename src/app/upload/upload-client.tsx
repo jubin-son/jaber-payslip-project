@@ -227,18 +227,37 @@ export function UploadClient() {
     await new Promise<void>((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
     try {
       const latest = getOwner();
-      setCustomLinks(latest?.business.itemLinks ?? []);
-      const result = extractFiles(
-        done.map((i) => i.file!),
-        rosterStore.get(),
-        latest?.workplaces,
-      );
-      // 3) 담당자가 고른 직원으로 잇는다 (동명이인·이름 표기가 다른 경우)
-      for (const b of result.batches)
+      const saved = latest?.business.itemLinks ?? [];
+      // 지운 항목은 이번 변환에서만 '명세서에서 빼기'로 읽는다 (열을 읽지 않으니 합계·검산도 그에 맞게 된다)
+      setCustomLinks([...saved, ...r.removedItems.map((label) => ({ label, category: "무시" as const }))]);
+      let result;
+      try {
+        result = extractFiles(
+          done.map((i) => i.file!),
+          rosterStore.get(),
+          latest?.workplaces,
+        );
+      } finally {
+        setCustomLinks(saved);
+      }
+      // 3) 지운 직원 줄을 빼고, 담당자가 고른 직원으로 잇고(동명이인·이름 표기가 다른 경우), 고친 이름을 넣는다
+      const removed = new Set(r.removedEmployees);
+      const renamed = new Map(r.employees.map(({ row }) => [row.key, row.name]));
+      for (const b of result.batches) {
+        b.employees = b.employees.filter((e) => !removed.has(employeeKeyOf(b, e)));
         for (const e of b.employees) {
-          const pick = linkTo.get(employeeKeyOf(b, e));
+          const key = employeeKeyOf(b, e);
+          const pick = linkTo.get(key);
           if (pick) linkEmployee(e, pick);
+          const name = renamed.get(key);
+          if (name && name !== e.name) e.name = name;
+          for (const i of [...e.earnings, ...e.deductions]) {
+            const label = r.itemLabels[normalizeLabel(i.label)];
+            if (label) i.label = label;
+          }
         }
+      }
+      result.batches = result.batches.filter((b) => b.employees.length > 0);
       saveParseResult(result);
       // 계산은 금방 끝나지만 '확인하는 중'이라는 느낌이 들도록 단계를 하나씩 보여 준다
       for (let n = 1; n <= CHECK_STEPS.length; n++) {
