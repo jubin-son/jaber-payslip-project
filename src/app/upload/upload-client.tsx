@@ -59,7 +59,7 @@ export function UploadClient() {
   // 화면에 들어오자마자 미리 준비해 둔다: 다음 화면(확인·수정)과 PDF 읽기 도구.
   // PDF 읽기 도구는 처음 불러올 때 1초 넘게 걸려서, 파일을 올린 뒤가 아니라 지금 불러 둔다.
   useEffect(() => {
-    router.prefetch("/payslips");
+    router.prefetch("/ledger");
     router.prefetch("/check");
     import("@/lib/parser/pdf-table")
       .then((m) => m.preloadPdfReader())
@@ -157,12 +157,8 @@ export function UploadClient() {
     });
   }
 
-  /**
-   * 명세서 변환: 정리(열 분류·금액 추출·검산)는 화면 없이 돌리고, '확인하고 있어요' 화면을 보여 준다.
-   * 숫자가 안 맞는 직원이 없으면 확인·수정을 건너뛰고 바로 명세서 변환으로, 있으면 세무사에게 보낼 문의 내용 화면으로 간다.
-   */
+  /** '명세서 변환하기': 지금 사전·명부로 한 번 읽어 보고, 직원 연결·수당 매핑 단계를 보여 준다 */
   async function convert() {
-    // 먼저 지금 사전·명부로 한 번 읽어 보고, 직원 연결·수당 매핑 단계를 보여 준다
     const owner = getOwner();
     setCustomLinks(owner?.business.itemLinks ?? []);
     try {
@@ -187,7 +183,7 @@ export function UploadClient() {
 
   /**
    * 직원 연결·수당 매핑에서 고른 대로 명부와 '엑셀 항목 연결'을 저장하고, 다시 읽어 명세서로 변환한다.
-   * 숫자가 안 맞는 직원이 없으면 확인·수정을 건너뛰고 바로 명세서 변환으로, 있으면 세무사에게 보낼 문의 내용 화면으로 간다.
+   * 숫자가 안 맞는 직원이 없으면 바로 급여대장 화면으로, 있으면 세무사에게 보낼 문의 내용 화면으로 간다.
    */
   async function applyMapping(r: MappingResult) {
     const owner = getOwner();
@@ -272,7 +268,7 @@ export function UploadClient() {
       setOutcome(ask ? "ask" : "ok");
       await sleep(RESULT_MS);
       // 팝업은 다음 화면이 뜰 때까지 그대로 둔다(converting을 끄지 않음)
-      router.push(ask ? "/check" : "/payslips");
+      router.push(ask ? "/check" : "/ledger");
     } catch (e) {
       console.error("명세서 변환 실패:", e);
       setConverting(false);
