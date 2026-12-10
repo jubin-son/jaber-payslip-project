@@ -3,7 +3,7 @@
 // 파일에서 읽은 직원을 임직원 명부의 직원과 잇고(없으면 신규 생성), 급여대장 항목을 표준 항목(계정과목)에 잇는다.
 // 사전에 없는 항목은 AI(api/ai-map)가 추천하고, 담당자가 고른 연결은 기본 관리의 '엑셀 항목 연결'에 저장돼 다음 달부터 자동 연결된다.
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, Info, Loader2, RotateCw, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, Info, Loader2, Pencil, RotateCw, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { JaberEmployee } from "@/lib/jaber-db";
 import { normName } from "@/lib/jaber-match";
@@ -28,9 +28,16 @@ export type EmployeeRow = {
 };
 
 export type MappingResult = {
+  /** 명세서를 만들 직원. row.name은 담당자가 고친 이름(안 고쳤으면 파일 그대로), row.key는 파일에서 읽은 그대로 */
   employees: { row: EmployeeRow; choice: Exclude<EmployeeChoice, null> }[];
+  /** 잘못 읽혀서 지운 직원 줄 (row.key). 이번 명세서에서만 뺀다 */
+  removedEmployees: string[];
   /** 기본 관리 '엑셀 항목 연결'에 더할 연결 */
   links: ItemLink[];
+  /** 이번 명세서에서만 뺄 항목 이름 (파일 표기 그대로). 저장하지 않는다 */
+  removedItems: string[];
+  /** 항목 이름을 고친 것: 파일 표기(normalizeLabel) → 명세서에 보일 이름. 저장하지 않는다 */
+  itemLabels: Record<string, string>;
 };
 
 /** 같은 사람이 여러 달·여러 파일에 나와도 한 줄로 */
@@ -98,6 +105,15 @@ function collectItems(batches: PayrollBatch[]): ItemRow[] {
 
 const dateOrDash = (d?: string) => d || "-";
 
+/** 항목 이름으로 사전(기본 + 내가 연결해 둔 것)을 찾는다. 이름을 고치면 고친 이름으로 다시 찾는다 */
+function autoFor(label: string): { auto?: PayCategory | "무시"; taxFree?: boolean } {
+  const role = lookupRole(label);
+  if (role?.kind === "earning") return { auto: role.category, taxFree: role.taxFree };
+  if (role?.kind === "deduction") return { auto: role.category };
+  if (role?.kind === "ignore") return { auto: "무시" };
+  return {};
+}
+
 export function MappingSteps({
   batches,
   roster,
@@ -115,6 +131,38 @@ export function MappingSteps({
   const [choices, setChoices] = useState<Record<string, EmployeeChoice>>(() =>
     Object.fromEntries(employees.map((e) => [e.row.key, e.initial])),
   );
+  // 잘못 읽힌 경우를 고치는 값: 고친 이름, 지운 줄 (직원·항목 모두 row.key / item.key 기준)
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [removedEmp, setRemovedEmp] = useState<Set<string>>(() => new Set());
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [removedItem, setRemovedItem] = useState<Set<string>>(() => new Set());
+  /** 담당자가 직접 고른 직원 연결 (이름을 고쳐도 바꾸지 않는다) */
+  const [userPicked, setUserPicked] = useState<Set<string>>(() => new Set());
+  const nameOf = (r: EmployeeRow) => names[r.key] ?? r.name;
+  const labelOf = (i: ItemRow) => labels[i.key] ?? i.label;
+  const toggle = (set: Set<string>, key: string) => {
+    const next = new Set(set);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  };
+
+  /** 직원 이름을 고치면 명부에서 고친 이름으로 다시 찾아 본다 (자동으로 고른 경우만 바꾼다) */
+  function renameEmployee(row: EmployeeRow, value: string) {
+    const name = value.trim();
+    if (!name) return;
+    setNames((p) => {
+      const next = { ...p };
+      if (name === row.name) delete next[row.key];
+      else next[row.key] = name;
+      return next;
+    });
+    if (userPicked.has(row.key)) return; // 담당자가 직접 고른 연결은 그대로
+    const initial = employees.find((e) => e.row.key === row.key)?.initial ?? null;
+    if (name === row.name) return setChoices((p) => ({ ...p, [row.key]: initial }));
+    const same = roster.filter((s) => s.companyCode === row.companyCode && normName(s.name) === normName(name));
+    setChoices((p) => ({ ...p, [row.key]: same.length === 1 ? { memberId: same[0].memberId } : same.length > 1 ? null : { create: true } }));
+  }
   // 수당 매핑: 담당자가 고른 값 (없으면 사전 값)
   const [picked, setPicked] = useState<Record<string, { category: PayCategory | "무시"; taxFree?: boolean; by: "user" | "ai" }>>({});
   const [ai, setAi] = useState<{ state: "idle" | "loading" | "done" | "off" | "error"; message?: string; byKey: Record<string, AiMapSuggestion> }>({
@@ -122,16 +170,19 @@ export function MappingSteps({
     byKey: {},
   });
 
-  const unlinked = items.filter((i) => !i.auto);
+  const liveItems = items.filter((i) => !removedItem.has(i.key));
+  const unlinked = liveItems.filter((i) => !autoFor(labelOf(i)).auto);
 
   async function askAi() {
     if (unlinked.length === 0) return;
     setAi((a) => ({ ...a, state: "loading", message: undefined }));
+    // 고친 이름이 있으면 고친 이름으로 묻고, 답은 항목 key로 돌려놓는다
+    const sent = new Map(unlinked.map((i) => [normalizeLabel(labelOf(i)), i.key]));
     try {
       const res = await fetch("/api/ai-map", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: unlinked.map((i) => ({ label: i.label, side: i.side })) }),
+        body: JSON.stringify({ items: unlinked.map((i) => ({ label: labelOf(i), side: i.side })) }),
       });
       if (res.status === 501) return setAi((a) => ({ ...a, state: "off" }));
       if (!res.ok) {
@@ -140,7 +191,10 @@ export function MappingSteps({
       }
       const { items: got } = (await res.json()) as { items: AiMapSuggestion[] };
       const byKey: Record<string, AiMapSuggestion> = {};
-      for (const s of got) byKey[normalizeLabel(s.label)] = s;
+      for (const s of got) {
+        const key = sent.get(normalizeLabel(s.label));
+        if (key) byKey[key] = s;
+      }
       setAi({ state: "done", byKey });
       // 아직 담당자가 고르지 않은 칸에는 AI 추천을 미리 채운다 (담당자가 보고 바꿀 수 있다)
       setPicked((p) => {
@@ -162,31 +216,39 @@ export function MappingSteps({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 단계에 들어올 때 한 번만
   }, [step]);
 
-  const undecided = employees.filter((e) => choices[e.row.key] === null).length;
-  const linkedCount = employees.filter((e) => {
+  const liveEmployees = employees.filter((e) => !removedEmp.has(e.row.key));
+  const undecided = liveEmployees.filter((e) => choices[e.row.key] === null).length;
+  const linkedCount = liveEmployees.filter((e) => {
     const c = choices[e.row.key];
     return c && "memberId" in c;
   }).length;
-  const createCount = employees.filter((e) => {
+  const createCount = liveEmployees.filter((e) => {
     const c = choices[e.row.key];
     return c && "create" in c;
   }).length;
 
-  const categoryOf = (i: ItemRow) => picked[i.key]?.category ?? i.auto;
-  const autoCount = items.filter((i) => i.auto && !picked[i.key]).length;
-  const missing = items.filter((i) => !categoryOf(i));
+  const categoryOf = (i: ItemRow) => picked[i.key]?.category ?? autoFor(labelOf(i)).auto;
+  const autoCount = liveItems.filter((i) => autoFor(labelOf(i)).auto && !picked[i.key]).length;
+  const missing = liveItems.filter((i) => !categoryOf(i));
 
   function finish() {
     const links: ItemLink[] = [];
-    for (const i of items) {
+    for (const i of liveItems) {
       const p = picked[i.key];
-      if (!p || p.category === i.auto) continue;
-      const taxFree = p.taxFree ?? TAX_FREE_DEFAULT.includes(p.category as PayCategory);
-      links.push({ label: i.label, category: p.category, ...(taxFree && p.category !== "무시" ? { taxFree: true } : {}) });
+      const cat = categoryOf(i);
+      // 파일 표기 그대로는 사전에 없던 것만 저장한다 (이름을 고쳐서 자동 연결된 것도 파일 표기로 저장해 다음 달에 바로 잇는다)
+      if (!cat || cat === i.auto) continue;
+      const taxFree = p ? (p.taxFree ?? TAX_FREE_DEFAULT.includes(cat as PayCategory)) : autoFor(labelOf(i)).taxFree;
+      links.push({ label: i.label, category: cat, ...(taxFree && cat !== "무시" ? { taxFree: true } : {}) });
     }
+    const itemLabels: Record<string, string> = {};
+    for (const i of liveItems) if (labels[i.key]) itemLabels[i.key] = labels[i.key];
     onDone({
-      employees: employees.map((e) => ({ row: e.row, choice: choices[e.row.key] ?? { create: true } })),
+      employees: liveEmployees.map((e) => ({ row: { ...e.row, name: nameOf(e.row) }, choice: choices[e.row.key] ?? { create: true } })),
+      removedEmployees: [...removedEmp],
       links,
+      removedItems: items.filter((i) => removedItem.has(i.key)).map((i) => i.label),
+      itemLabels,
     });
   }
 
@@ -211,46 +273,60 @@ export function MappingSteps({
                   <li>
                     <b>&apos;동명&apos; 표시</b>는 같은 이름의 직원이 여러 명이라는 뜻이에요. 생년월일·회원번호를 보고 맞는 직원을 골라 주세요.
                   </li>
+                  <li>이름이 잘못 읽혔으면 연필을 눌러 고치고, 직원이 아닌 줄은 휴지통으로 지워 주세요.</li>
                 </ul>
               </div>
             </div>
             <div className="overflow-hidden rounded-2xl border">
-              <div className="hidden grid-cols-[1fr_1fr_2fr] gap-4 bg-neutral-50 px-5 py-3 text-sm font-semibold text-neutral-600 sm:grid">
+              <div className="hidden grid-cols-[1.2fr_1fr_2fr_2.5rem] gap-4 bg-neutral-50 px-5 py-3 text-sm font-semibold text-neutral-600 sm:grid">
                 <span>직원명</span>
                 <span>입사일</span>
                 <span>연결할 직원</span>
+                <span className="sr-only">삭제</span>
               </div>
               {employees.map(({ row }) => {
+                const name = nameOf(row);
+                if (removedEmp.has(row.key))
+                  return (
+                    <RemovedRow
+                      key={row.key}
+                      text={name}
+                      hint="이번 명세서에서 빼요"
+                      onUndo={() => setRemovedEmp((p) => toggle(p, row.key))}
+                    />
+                  );
                 const staff = roster.filter((s) => s.companyCode === row.companyCode);
-                const same = staff.filter((s) => normName(s.name) === normName(row.name));
-                const others = staff.filter((s) => normName(s.name) !== normName(row.name));
+                const same = staff.filter((s) => normName(s.name) === normName(name));
+                const others = staff.filter((s) => normName(s.name) !== normName(name));
                 const c = choices[row.key];
                 const value = c === null ? "" : "create" in c ? "__new" : c.memberId;
                 return (
                   <div
                     key={row.key}
-                    className={`grid grid-cols-1 gap-2 border-t px-5 py-4 first:border-t-0 sm:grid-cols-[1fr_1fr_2fr] sm:items-center sm:gap-4 ${
+                    className={`grid grid-cols-[1fr_auto] gap-2 border-t px-5 py-4 first:border-t-0 sm:grid-cols-[1.2fr_1fr_2fr_2.5rem] sm:items-center sm:gap-4 ${
                       c === null ? "bg-rose-50/60" : ""
                     }`}
                   >
-                    <span className="flex items-center gap-2 font-medium">
-                      {row.name}
-                      {row.sameName && <Chip tone="amber">동명</Chip>}
+                    <span className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
+                      <EditableText value={name} original={row.name} label="직원 이름" onSave={(v) => renameEmployee(row, v)} />
+                      {(row.sameName || same.length > 1) && <Chip tone="amber">동명</Chip>}
                     </span>
-                    <span className="text-sm text-muted-foreground">
+                    <DeleteButton label={`${name} 줄 지우기`} className="sm:order-last" onClick={() => setRemovedEmp((p) => toggle(p, row.key))} />
+                    <span className="col-span-2 text-sm text-muted-foreground sm:col-span-1">
                       <span className="sm:hidden">입사일 </span>
                       {dateOrDash(row.hireDate)}
                     </span>
                     <select
-                      aria-label={`${row.name} 연결할 직원`}
+                      aria-label={`${name} 연결할 직원`}
                       value={value}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setUserPicked((p) => new Set(p).add(row.key));
                         setChoices((p) => ({
                           ...p,
                           [row.key]: e.target.value === "__new" ? { create: true } : e.target.value ? { memberId: e.target.value } : null,
-                        }))
-                      }
-                      className={`h-11 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:border-indigo-400 ${
+                        }));
+                      }}
+                      className={`col-span-2 h-11 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:border-indigo-400 sm:col-span-1 ${
                         c === null ? "border-rose-300" : ""
                       }`}
                     >
@@ -284,9 +360,12 @@ export function MappingSteps({
           <>
             <div className="flex flex-wrap justify-end gap-2">
               <Chip tone="blue">자동 연결 {autoCount}</Chip>
-              {items.length - autoCount - missing.length > 0 && <Chip tone="violet">직접·AI 연결 {items.length - autoCount - missing.length}</Chip>}
+              {liveItems.length - autoCount - missing.length > 0 && (
+                <Chip tone="violet">직접·AI 연결 {liveItems.length - autoCount - missing.length}</Chip>
+              )}
               {missing.length > 0 && <Chip tone="red">미연결 {missing.length}</Chip>}
-              <Chip tone="gray">전체 {items.length}</Chip>
+              {removedItem.size > 0 && <Chip tone="gray">삭제 {removedItem.size}</Chip>}
+              <Chip tone="gray">전체 {liveItems.length}</Chip>
             </div>
 
             {missing.length > 0 ? (
@@ -296,15 +375,25 @@ export function MappingSteps({
             ) : (
               <Notice>모든 항목이 연결됐어요. 여기서 고른 연결은 저장돼서 다음 달부터 자동으로 연결돼요.</Notice>
             )}
+            <p className="-mt-2 text-sm text-muted-foreground">
+              항목 이름이 잘못 읽혔으면 연필을 눌러 고치고, 급여 항목이 아닌 줄은 휴지통으로 지워 주세요. 고친 이름과 지운 줄은 이번 명세서에만 적용돼요.
+            </p>
 
             {unlinked.length > 0 && <AiBar state={ai.state} message={ai.message} onRetry={() => void askAi()} />}
 
             <div className="overflow-hidden rounded-2xl border">
-              <div className="hidden grid-cols-[1fr_2fr] gap-4 bg-neutral-50 px-5 py-3 text-sm font-semibold text-neutral-600 sm:grid">
+              <div className="hidden grid-cols-[1fr_2fr_2.5rem] gap-4 bg-neutral-50 px-5 py-3 text-sm font-semibold text-neutral-600 sm:grid">
                 <span>엑셀 항목</span>
                 <span>연결할 계정과목</span>
+                <span className="sr-only">삭제</span>
               </div>
               {items.map((i) => {
+                const label = labelOf(i);
+                if (removedItem.has(i.key))
+                  return (
+                    <RemovedRow key={i.key} text={label} hint="이번 명세서에서 빼요" onUndo={() => setRemovedItem((p) => toggle(p, i.key))} />
+                  );
+                const auto = autoFor(label).auto;
                 const p = picked[i.key];
                 const cat = categoryOf(i);
                 const s = ai.byKey[i.key];
@@ -312,12 +401,24 @@ export function MappingSteps({
                 return (
                   <div
                     key={i.key}
-                    className={`grid grid-cols-1 gap-2 border-t px-5 py-4 first:border-t-0 sm:grid-cols-[1fr_2fr] sm:items-center sm:gap-4 ${
+                    className={`grid grid-cols-[1fr_auto] gap-2 border-t px-5 py-4 first:border-t-0 sm:grid-cols-[1fr_2fr_2.5rem] sm:items-center sm:gap-4 ${
                       tag === "missing" ? "bg-rose-50/60" : tag === "ai" ? "bg-violet-50/50" : tag === "auto" ? "bg-sky-50/40" : ""
                     }`}
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{i.label}</span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <EditableText
+                        value={label}
+                        original={i.label}
+                        label="항목 이름"
+                        onSave={(v) =>
+                          setLabels((prev) => {
+                            const next = { ...prev };
+                            if (v === i.label) delete next[i.key];
+                            else next[i.key] = v;
+                            return next;
+                          })
+                        }
+                      />
                       <span className="text-xs text-muted-foreground">{i.side === "earning" ? "지급" : "공제"}</span>
                       {tag === "auto" && (
                         <Chip tone="blue">
@@ -336,15 +437,16 @@ export function MappingSteps({
                         </Chip>
                       )}
                     </div>
-                    <div className="flex flex-col gap-1.5">
+                    <DeleteButton label={`${label} 항목 지우기`} className="sm:order-last" onClick={() => setRemovedItem((p) => toggle(p, i.key))} />
+                    <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
                       <select
-                        aria-label={`${i.label} 연결할 계정과목`}
+                        aria-label={`${label} 연결할 계정과목`}
                         value={cat ?? ""}
                         onChange={(e) =>
                           setPicked((prev) => {
                             const v = e.target.value as PayCategory | "무시" | "";
                             const next = { ...prev };
-                            if (!v || v === i.auto) delete next[i.key];
+                            if (!v || v === auto) delete next[i.key];
                             else next[i.key] = { category: v, taxFree: TAX_FREE_DEFAULT.includes(v as PayCategory) || undefined, by: "user" };
                             return next;
                           })
@@ -393,8 +495,8 @@ export function MappingSteps({
           <ArrowLeft /> {step === 3 ? "파일 다시 고르기" : "이전"}
         </Button>
         {step === 3 ? (
-          <Button size="lg" disabled={undecided > 0} onClick={() => setStep(4)}>
-            {undecided > 0 ? `직원 ${undecided}명을 골라 주세요` : "다음: 수당 매핑"} <ArrowRight />
+          <Button size="lg" disabled={undecided > 0 || liveEmployees.length === 0} onClick={() => setStep(4)}>
+            {liveEmployees.length === 0 ? "직원이 없어요" : undecided > 0 ? `직원 ${undecided}명을 골라 주세요` : "다음: 수당 매핑"} <ArrowRight />
           </Button>
         ) : (
           <Button size="lg" disabled={ai.state === "loading"} onClick={finish}>
@@ -402,6 +504,77 @@ export function MappingSteps({
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** 잘못 읽힌 글자를 고치는 칸: 연필을 누르면 입력칸이 되고, Enter·바깥 누르기로 저장, Esc로 취소 */
+function EditableText({ value, original, label, onSave }: { value: string; original: string; label: string; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft !== null) {
+    const save = () => {
+      const v = draft.trim();
+      if (v) onSave(v);
+      setDraft(null);
+    };
+    return (
+      <input
+        autoFocus
+        aria-label={`${label} 고치기`}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+          if (e.key === "Escape") setDraft(null);
+        }}
+        className="h-9 w-full max-w-56 rounded-lg border border-indigo-400 bg-white px-2.5 text-[15px] font-medium outline-none"
+      />
+    );
+  }
+  return (
+    <>
+      <span className="font-medium">{value}</span>
+      <button
+        type="button"
+        aria-label={`${label} 고치기`}
+        title="이름 고치기"
+        onClick={() => setDraft(value)}
+        className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+      >
+        <Pencil className="size-3.5" />
+      </button>
+      {value !== original && (
+        <span className="text-xs text-muted-foreground" title={`파일 표기: ${original}`}>
+          (파일: {original})
+        </span>
+      )}
+    </>
+  );
+}
+
+function DeleteButton({ label, className, onClick }: { label: string; className?: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title="지우기"
+      onClick={onClick}
+      className={`justify-self-end rounded-lg p-2 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 ${className ?? ""}`}
+    >
+      <Trash2 className="size-4" />
+    </button>
+  );
+}
+
+function RemovedRow({ text, hint, onUndo }: { text: string; hint: string; onUndo: () => void }) {
+  return (
+    <div className="flex items-center gap-3 border-t bg-neutral-50 px-5 py-3 text-sm first:border-t-0">
+      <span className="font-medium text-neutral-400 line-through">{text}</span>
+      <span className="flex-1 text-muted-foreground">{hint}</span>
+      <Button size="sm" variant="outline" onClick={onUndo}>
+        <Undo2 /> 되돌리기
+      </Button>
     </div>
   );
 }
