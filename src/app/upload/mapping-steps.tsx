@@ -398,7 +398,7 @@ export function MappingSteps({
           </Button>
         ) : (
           <Button size="lg" disabled={ai.state === "loading"} onClick={finish}>
-            명세서 변환하기 <ArrowRight />
+            급여대장 등록 <ArrowRight />
           </Button>
         )}
       </div>
