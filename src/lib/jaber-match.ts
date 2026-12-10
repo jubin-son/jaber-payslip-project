@@ -88,6 +88,24 @@ function findCompany(
   return {};
 }
 
+function matchedTo(pick: JaberEmployee): { match: EmployeePay["match"]; issues: Issue[] } {
+  const issues: Issue[] = [];
+  if (!pick.kakaoConsent) {
+    issues.push({ level: "info", code: "NO_CONSENT", message: "알림톡 수신에 동의하지 않은 직원이에요. 메일로 보내거나 따로 전달해 주세요." });
+  }
+  return {
+    match: { status: "matched", memberId: pick.memberId, phone: pick.phone, email: pick.email, kakaoConsent: pick.kakaoConsent },
+    issues,
+  };
+}
+
+/** 업로드 '직원 연결' 단계에서 담당자가 고른 명부 직원으로 잇는다 (이름이 달라도, 동명이인이어도) */
+export function linkEmployee(e: EmployeePay, pick: JaberEmployee): void {
+  const { match, issues } = matchedTo(pick);
+  e.match = match;
+  e.issues = [...e.issues.filter((i) => !MATCH_CODES.includes(i.code)), ...issues];
+}
+
 function matchEmployee(e: EmployeePay, staff: JaberEmployee[]): { match: EmployeePay["match"]; issues: Issue[] } {
   const name = normName(e.name);
   const birth = normBirth(e.birthDate);
@@ -97,16 +115,7 @@ function matchEmployee(e: EmployeePay, staff: JaberEmployee[]): { match: Employe
   const byBirth = birth ? plausible.filter((s) => s.birthDate === birth) : [];
   const pick = plausible.length === 1 ? plausible[0] : byBirth.length === 1 ? byBirth[0] : undefined;
 
-  if (pick) {
-    const issues: Issue[] = [];
-    if (!pick.kakaoConsent) {
-      issues.push({ level: "info", code: "NO_CONSENT", message: "알림톡 수신에 동의하지 않은 직원이에요. 메일로 보내거나 따로 전달해 주세요." });
-    }
-    return {
-      match: { status: "matched", memberId: pick.memberId, phone: pick.phone, email: pick.email, kakaoConsent: pick.kakaoConsent },
-      issues,
-    };
-  }
+  if (pick) return matchedTo(pick);
   if (plausible.length > 1) {
     return {
       match: { status: "ambiguous", candidates: plausible.map((s) => s.memberId) },

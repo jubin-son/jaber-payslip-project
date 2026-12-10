@@ -7,7 +7,12 @@ import { detectKind, readFile, type RawFile } from "@/lib/parser/read-file";
 import { extractFiles } from "@/lib/parser/extract";
 import { saveParseResult } from "@/lib/store";
 import { takePendingFiles } from "@/lib/pending-files";
-import { companyOf, getOwner, rosterStore, settingsStore, useOwner } from "@/lib/hr-store";
+import { companyOf, getOwner, nextMemberId, rosterStore, settingsStore, updateBusiness, useOwner } from "@/lib/hr-store";
+import { linkEmployee } from "@/lib/jaber-match";
+import { normalizeLabel } from "@/lib/parser/dictionary";
+import type { JaberEmployee } from "@/lib/jaber-db";
+import type { PayrollBatch } from "@/types/payroll";
+import { employeeKeyOf, MappingSteps, type MappingResult } from "./mapping-steps";
 import { fixesOf } from "@/app/check/fixes";
 import { isEmail, isPhone, mailtoLink, smsLink, numberProblems } from "@/lib/accountant-mail";
 import { setCustomLinks } from "@/lib/parser/dictionary";
@@ -43,6 +48,8 @@ export function UploadClient() {
   // '확인하고 있어요' 화면의 진행: 몇 번째 확인 중인지, 끝난 뒤 결과(문제 없음/확인 필요)
   const [stage, setStage] = useState(0);
   const [outcome, setOutcome] = useState<"ok" | "ask" | null>(null);
+  // 3/5 직원 연결 · 4/5 수당 매핑 단계에 보여 줄, 미리 읽어 본 급여대장
+  const [mapping, setMapping] = useState<PayrollBatch[] | null>(null);
   // addFiles 안에서 최신 목록으로 중복을 확인하려고 둔다
   const itemsRef = useRef<Item[]>([]);
   useEffect(() => {
@@ -155,27 +162,87 @@ export function UploadClient() {
    * 숫자가 안 맞는 직원이 없으면 확인·수정을 건너뛰고 바로 명세서 변환으로, 있으면 세무사에게 보낼 문의 내용 화면으로 간다.
    */
   async function convert() {
-    setConverting(true);
-    setStage(0);
-    setOutcome(null);
-    // 팝업이 화면에 한 번 그려진 다음에 계산을 시작한다
-    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    // 먼저 지금 사전·명부로 한 번 읽어 보고, 직원 연결·수당 매핑 단계를 보여 준다
+    const owner = getOwner();
+    setCustomLinks(owner?.business.itemLinks ?? []);
     try {
-      // 기본 관리의 '엑셀 항목 연결'과 임직원 명부로 정리·매칭한다.
-      // 사업장이 여러 곳이면 파일(표)마다 상호를 보고 내 사업장 중 맞는 곳으로 나눈다
-      const owner = getOwner();
-      setCustomLinks(owner?.business.itemLinks ?? []);
       const result = extractFiles(
         done.map((i) => i.file!),
         rosterStore.get(),
         owner?.workplaces,
       );
       if (result.batches.length === 0) {
-        setConverting(false);
         const why = result.skipped.map((x) => `${x.fileName}: ${x.reason}`).join(" / ");
         setNotice(`급여 표를 찾지 못했어요. ${why}`);
         return;
       }
+      setNotice(null);
+      setMapping(result.batches);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      console.error("급여대장 읽기 실패:", e);
+      setNotice("파일을 정리하다가 문제가 생겼어요. 파일을 확인하고 다시 시도해 주세요.");
+    }
+  }
+
+  /**
+   * 직원 연결·수당 매핑에서 고른 대로 명부와 '엑셀 항목 연결'을 저장하고, 다시 읽어 명세서로 변환한다.
+   * 숫자가 안 맞는 직원이 없으면 확인·수정을 건너뛰고 바로 명세서 변환으로, 있으면 세무사에게 보낼 문의 내용 화면으로 간다.
+   */
+  async function applyMapping(r: MappingResult) {
+    const owner = getOwner();
+    // 1) 신규 생성 직원을 임직원 명부에 등록한다
+    const roster = [...(rosterStore.get() ?? [])];
+    const today = new Date().toISOString().slice(0, 10);
+    const linkTo = new Map<string, JaberEmployee>();
+    for (const { row, choice } of r.employees) {
+      if ("memberId" in choice) {
+        const s = roster.find((x) => x.memberId === choice.memberId);
+        if (s) linkTo.set(row.key, s);
+        continue;
+      }
+      const code = row.companyCode ?? owner?.login;
+      if (!code) continue;
+      const added: JaberEmployee = {
+        memberId: nextMemberId(roster),
+        companyCode: code,
+        companyName: row.companyName,
+        name: row.name,
+        ...(row.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(row.birthDate) ? { birthDate: row.birthDate } : {}),
+        kakaoConsent: false,
+        registeredAt: today,
+      };
+      roster.push(added);
+      linkTo.set(row.key, added);
+    }
+    if (roster.length !== (rosterStore.get() ?? []).length) rosterStore.set(() => roster);
+
+    // 2) 고른 계정과목 연결을 기본 관리 '엑셀 항목 연결'에 더한다 (같은 표기는 새 값으로)
+    if (owner && r.links.length > 0) {
+      const keys = new Set(r.links.map((l) => normalizeLabel(l.label)));
+      updateBusiness(owner.login, (b) => ({ ...b, itemLinks: [...b.itemLinks.filter((l) => !keys.has(normalizeLabel(l.label))), ...r.links] }));
+    }
+
+    setMapping(null);
+    setConverting(true);
+    setStage(0);
+    setOutcome(null);
+    // 팝업이 화면에 한 번 그려진 다음에 계산을 시작한다
+    await new Promise<void>((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+    try {
+      const latest = getOwner();
+      setCustomLinks(latest?.business.itemLinks ?? []);
+      const result = extractFiles(
+        done.map((i) => i.file!),
+        rosterStore.get(),
+        latest?.workplaces,
+      );
+      // 3) 담당자가 고른 직원으로 잇는다 (동명이인·이름 표기가 다른 경우)
+      for (const b of result.batches)
+        for (const e of b.employees) {
+          const pick = linkTo.get(employeeKeyOf(b, e));
+          if (pick) linkEmployee(e, pick);
+        }
       saveParseResult(result);
       // 계산은 금방 끝나지만 '확인하는 중'이라는 느낌이 들도록 단계를 하나씩 보여 준다
       for (let n = 1; n <= CHECK_STEPS.length; n++) {
@@ -205,6 +272,17 @@ export function UploadClient() {
   function remove(ids: Set<string>) {
     setItems((prev) => prev.filter((p) => !ids.has(p.id)));
     setSelected((prev) => new Set([...prev].filter((id) => !ids.has(id))));
+  }
+
+  if (mapping) {
+    return (
+      <MappingSteps
+        batches={mapping}
+        roster={rosterStore.get() ?? []}
+        onCancel={() => setMapping(null)}
+        onDone={(r) => void applyMapping(r)}
+      />
+    );
   }
 
   return (
