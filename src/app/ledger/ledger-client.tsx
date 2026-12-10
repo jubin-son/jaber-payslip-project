@@ -135,18 +135,19 @@ export function LedgerClient() {
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2 pb-3">
+        {/* 폰: 발송을 맨 위 한 줄로 크게, 나머지 둘은 반씩. 컴퓨터: 한 줄 */}
+        <div className="grid grid-cols-2 gap-2 pb-3 sm:flex sm:flex-wrap">
+          <Button className="col-span-2 sm:order-last" asChild>
+            <Link href="/send">
+              <Send /> 급여명세서 발송
+            </Link>
+          </Button>
           <Button variant="outline" onClick={() => void downloadExcel(batch, rows, columns, tab)} disabled={rows.length === 0}>
             <FileSpreadsheet /> 엑셀로 저장
           </Button>
           <Button variant="outline" asChild>
             <Link href="/payslips">
               <FileText /> 전체 급여명세서
-            </Link>
-          </Button>
-          <Button asChild>
-            <Link href="/send">
-              <Send /> 급여명세서 발송
             </Link>
           </Button>
         </div>
@@ -157,12 +158,18 @@ export function LedgerClient() {
           {tab === "근로소득" ? "근로소득" : "사업소득(3.3%)"} 직원이 없어요.
         </p>
       ) : (
-        <LedgerTable rows={rows} columns={columns} errorIds={errorIds} />
+        <>
+          {/* 폰에서는 칸이 많은 표 대신 직원별 카드, 컴퓨터에서는 표 */}
+          <LedgerCards rows={rows} errorIds={errorIds} />
+          <div className="hidden sm:block">
+            <LedgerTable rows={rows} columns={columns} errorIds={errorIds} />
+          </div>
+        </>
       )}
 
       {errorIds.size > 0 && (
         <p className="text-sm text-rose-700">
-          빨간 점이 있는 직원은 금액이 맞지 않아요.{" "}
+          금액이 맞지 않는 직원(빨간 표시)이 있어요.{" "}
           <Link href="/review" className="font-semibold underline">
             확인·수정
           </Link>
@@ -192,6 +199,58 @@ export function LedgerClient() {
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+/** 폰 화면용: 직원 한 명에 카드 한 장. 누르면 그 직원 명세서 미리보기 */
+function LedgerCards({ rows, errorIds }: { rows: EmployeePay[]; errorIds: Set<string> }) {
+  const sum = (f: (e: EmployeePay) => number) => rows.reduce((n, e) => n + f(e), 0);
+  return (
+    <div className="flex flex-col gap-2.5 sm:hidden">
+      <div className="flex items-baseline justify-between rounded-2xl bg-indigo-600 px-5 py-4 text-white">
+        <span className="text-sm font-medium text-indigo-100">실지급 합계 · {rows.length}명</span>
+        <span className="text-xl font-bold tabular-nums">{num(sum((e) => e.netPay))}원</span>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {rows.map((e) => {
+          const error = errorIds.has(e.id);
+          const body = (
+            <>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex items-center gap-1.5 text-base font-semibold">
+                  {e.name}
+                  {error && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">금액 확인</span>}
+                </span>
+                <span className="flex flex-col text-xs leading-relaxed text-muted-foreground tabular-nums">
+                  <span>지급 {num(e.totalEarnings)}</span>
+                  <span>공제 {num(e.totalDeductions)}</span>
+                </span>
+              </div>
+              <span className="flex flex-col items-end">
+                <span className="text-[11px] text-muted-foreground">실지급</span>
+                <span className="text-lg font-bold tabular-nums text-indigo-950">{num(e.netPay)}원</span>
+              </span>
+              {!error && <ChevronRight className="size-5 shrink-0 text-neutral-300" />}
+            </>
+          );
+          return (
+            <li key={e.id}>
+              {error ? (
+                <div className="flex items-center gap-3 rounded-2xl bg-white px-4 py-4 ring-1 ring-rose-200">{body}</div>
+              ) : (
+                <Link
+                  href={`/p/${e.id}?preview=1&from=ledger`}
+                  className="flex items-center gap-3 rounded-2xl bg-white px-4 py-4 ring-1 ring-neutral-200 active:bg-neutral-50"
+                >
+                  {body}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="px-1 text-xs text-muted-foreground">항목별 금액은 직원을 누르거나 &apos;엑셀로 저장&apos;으로 볼 수 있어요.</p>
     </div>
   );
 }
