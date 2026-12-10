@@ -97,8 +97,8 @@ export function CheckClient() {
         <FixList fixes={fixes} onAsk={(f) => ask(fixKey(f))} />
         <div className="flex justify-end border-t pt-4">
           <Button asChild size="lg">
-            <Link href="/payslips">
-              다음: 명세서 보기 <ArrowRight />
+            <Link href="/ledger">
+              급여대장 등록 <ArrowRight />
             </Link>
           </Button>
         </div>
@@ -113,8 +113,8 @@ export function CheckClient() {
         </span>
         <p className="text-xl font-bold">문제 없어요</p>
         <Button asChild size="lg">
-          <Link href="/payslips">
-            다음: 명세서 보기 <ArrowRight />
+          <Link href="/ledger">
+            급여대장 등록 <ArrowRight />
           </Link>
         </Button>
       </div>
@@ -167,8 +167,8 @@ export function CheckClient() {
         {waiting ? (
           <div className="flex w-full flex-col items-center gap-2">
             <Button asChild size="lg" className="h-14 w-full rounded-2xl text-base font-bold">
-              <Link href="/payslips">
-                다음: 명세서 보기 <ArrowRight />
+              <Link href="/ledger">
+                급여대장 등록 <ArrowRight />
               </Link>
             </Button>
             <p className="text-xs text-muted-foreground">고치지 않은 직원은 명세서에서 빠져요</p>
@@ -179,8 +179,8 @@ export function CheckClient() {
               <Link href={withFrom("/review", "check")}>직접 확인·수정하기</Link>
             </Button>
             <Button variant="outline" asChild>
-              <Link href="/payslips">
-                이 직원은 빼고 다음 <ArrowRight />
+              <Link href="/ledger">
+                이 직원은 빼고 급여대장 등록 <ArrowRight />
               </Link>
             </Button>
           </>
