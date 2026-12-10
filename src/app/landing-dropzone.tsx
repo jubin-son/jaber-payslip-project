@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Upload } from "lucide-react";
+import { ArrowRight, Sparkles, Upload } from "lucide-react";
 import { setPendingFiles } from "@/lib/pending-files";
 
 const ACCEPT = ".xlsx,.xls,.csv,.pdf";
@@ -114,12 +114,21 @@ export function LandingDropzone() {
           }}
         />
       </label>
-      <p className="mt-4 text-sm text-neutral-500">
-        파일이 없나요?{" "}
-        <Link href="/upload?sample=1" className="inline-flex items-center gap-1 font-semibold text-[#111] underline decoration-[#4FE38E] decoration-2 underline-offset-4 hover:decoration-[#111]">
-          샘플로 해보기 <ArrowRight className="size-3.5" />
+      {/* 시연용: 파일이 없어도 바로 눌러 볼 수 있게 크게 보여 준다 */}
+      <div className="mt-6 flex flex-col items-center gap-2.5">
+        <span className="text-sm font-medium text-neutral-500">파일이 없나요?</span>
+        <Link
+          href="/upload?sample=1"
+          className="group/sample relative inline-flex items-center gap-3 rounded-full bg-gradient-to-r from-[#4FE38E] to-[#9BFFC2] px-8 py-4 text-lg font-bold text-[#111] shadow-[0_14px_36px_rgba(79,227,142,0.45)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_44px_rgba(79,227,142,0.6)] sm:text-xl"
+        >
+          {/* 은은하게 퍼지는 테두리로 눈길을 끈다 (움직임 줄이기 설정이면 멈춘다) */}
+          <span aria-hidden className="absolute inset-0 -z-10 animate-ping rounded-full bg-[#4FE38E]/40 [animation-duration:2.4s] motion-reduce:hidden" />
+          <Sparkles className="size-5" />
+          샘플 급여대장으로 해보기
+          <ArrowRight className="size-5 transition-transform group-hover/sample:translate-x-1" />
         </Link>
-      </p>
+        <span className="text-sm text-neutral-500">가상 급여대장으로 업로드부터 명세서까지 1분이면 체험해요</span>
+      </div>
     </div>
   );
 }
