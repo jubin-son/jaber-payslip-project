@@ -1,9 +1,9 @@
 "use client";
-// 업로드 뒤 '직원 연결'(3/5)과 '수당 매핑'(4/5) 단계.
+// 업로드 뒤 '직원 연결'과 '수당 매핑' 단계.
 // 파일에서 읽은 직원을 임직원 명부의 직원과 잇고(없으면 신규 생성), 급여대장 항목을 표준 항목(계정과목)에 잇는다.
 // 사전에 없는 항목은 AI(api/ai-map)가 추천하고, 담당자가 고른 연결은 기본 관리의 '엑셀 항목 연결'에 저장돼 다음 달부터 자동 연결된다.
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Info, Loader2, RotateCw, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, Info, Loader2, RotateCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { JaberEmployee } from "@/lib/jaber-db";
 import { normName } from "@/lib/jaber-match";
@@ -192,7 +192,7 @@ export function MappingSteps({
 
   return (
     <div className="flex flex-col gap-6">
-      <StepHeader step={step} title={step === 3 ? "직원 연결" : "수당 매핑"} />
+      <StepHeader step={step} />
 
       <section className="flex flex-col gap-5 rounded-3xl border bg-white p-5 sm:p-8">
         {step === 3 ? (
@@ -434,21 +434,33 @@ function CategoryOptions() {
   );
 }
 
-function StepHeader({ step, title }: { step: 3 | 4; title: string }) {
-  const pct = step * 20;
+/** 이 두 단계 중 어디인지만 보여 준다 (앱 전체 단계 번호와 섞이지 않게 숫자는 쓰지 않는다) */
+function StepHeader({ step }: { step: 3 | 4 }) {
+  const steps = [
+    { n: 3, title: "직원 연결" },
+    { n: 4, title: "수당 매핑" },
+  ] as const;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-end justify-between">
-        <h2 className="text-xl font-bold">
-          <span className="text-indigo-600">{step}</span>
-          <span className="text-neutral-300">/5</span> {title}
-        </h2>
-        <span className="text-sm text-muted-foreground">{pct}%</span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-neutral-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} />
-      </div>
-    </div>
+    <ol className="flex items-center gap-2 text-sm sm:gap-3">
+      {steps.map((s, i) => {
+        const now = s.n === step;
+        const done = s.n < step;
+        return (
+          <li key={s.n} className="flex items-center gap-2 sm:gap-3">
+            {i > 0 && <ChevronRight className="size-4 text-neutral-300" />}
+            <span
+              aria-current={now ? "step" : undefined}
+              className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 font-semibold ${
+                now ? "bg-indigo-600 text-white" : done ? "bg-indigo-50 text-indigo-700" : "bg-neutral-100 text-neutral-500"
+              }`}
+            >
+              {done && <Check className="size-4" />}
+              {s.title}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
