@@ -114,6 +114,25 @@ function autoFor(label: string): { auto?: PayCategory | "무시"; taxFree?: bool
   return {};
 }
 
+/**
+ * 직원 연결·수당 매핑을 보여 주지 않고 넘어가도 되는지 본다. 넘어가도 되면 '아무것도 안 고친' 결과를 돌려준다.
+ * - 직원: 전원이 명부의 한 사람과 이미 이어져 있고(신규 생성·동명 없음)
+ * - 항목: 전부 사전(기본 + 내가 연결해 둔 것)으로 이어질 때
+ * AI 추천이 필요한 항목이 있으면 사람이 확인해야 하므로 null을 돌려준다.
+ */
+export function autoMapping(batches: PayrollBatch[]): { result: MappingResult; employeeCount: number; itemCount: number } | null {
+  const employees = collectEmployees(batches);
+  const items = collectItems(batches);
+  if (employees.length === 0) return null;
+  const rows: MappingResult["employees"] = [];
+  for (const { row, initial } of employees) {
+    if (row.sameName || !initial || !("memberId" in initial)) return null;
+    rows.push({ row, choice: initial });
+  }
+  if (items.some((i) => !i.auto)) return null;
+  return { result: { employees: rows, removedEmployees: [], links: [], removedItems: [], itemLabels: {} }, employeeCount: rows.length, itemCount: items.length };
+}
+
 export function MappingSteps({
   batches,
   roster,
@@ -274,6 +293,9 @@ export function MappingSteps({
                     <b>&apos;동명&apos; 표시</b>는 같은 이름의 직원이 여러 명이라는 뜻이에요. 생년월일·회원번호를 보고 맞는 직원을 골라 주세요.
                   </li>
                   <li>이름이 잘못 읽혔으면 연필을 눌러 고치고, 직원이 아닌 줄은 휴지통으로 지워 주세요.</li>
+                  <li>
+                    <b>처음 한 번만 확인하면 돼요.</b> 다음 달부터는 직원과 항목이 모두 자동으로 연결될 때 이 단계 없이 바로 급여대장으로 넘어가요.
+                  </li>
                 </ul>
               </div>
             </div>
