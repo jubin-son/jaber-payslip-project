@@ -507,11 +507,11 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
                 다음 고칠 직원 보기
               </Button>
             )}
-            <Button disabled>다음: 명세서 만들기</Button>
+            <Button disabled>급여대장 등록</Button>
           </>
         ) : (
           <Button asChild>
-            <Link href="/payslips">다음: 명세서 만들기</Link>
+            <Link href="/ledger">급여대장 등록</Link>
           </Button>
         )}
       </div>
@@ -813,7 +813,7 @@ function SuspectBanner({ batches, onPick }: { batches: PayrollBatch[]; onPick: (
       <>
       <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-5 py-3 text-sm font-medium text-emerald-800">
         <CheckCircle2 className="size-4 shrink-0" />
-        숫자가 모두 맞아요. 맨 아래 &lsquo;다음: 명세서 만들기&rsquo;를 누르면 돼요.
+        숫자가 모두 맞아요. 맨 아래 &lsquo;급여대장 등록&rsquo;을 누르면 돼요.
       </div>
       {taxBox}
       </>
@@ -1039,26 +1039,26 @@ export function InquiryDialog({
         </label>
         {note && <p role="status" className="text-sm text-emerald-700">{note}</p>}
         {inline ? (
-          // 순서: 문자 → 메일 → 복사 → 전화 (사장님이 가장 많이 쓰는 문자를 맨 앞에)
+          // 순서: 문자 → 메일 → 복사 → 전화 (문의 팝업처럼 아이콘 버튼. 이름은 마우스를 올리거나 화면 읽기로 알 수 있다)
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="lg" disabled={!phoneOk} onClick={openSms}>
-              <MessageSquare aria-hidden /> 문자로 보내기
+            <Button type="button" size="icon-lg" disabled={!phoneOk} onClick={openSms} aria-label="문자로 보내기" title="문자로 보내기">
+              <MessageSquare aria-hidden className="size-5" />
             </Button>
-            <Button type="button" size="lg" variant="outline" disabled={!emailOk} onClick={openMailApp}>
-              <Send aria-hidden /> 메일로 보내기
+            <Button type="button" variant="outline" size="icon-lg" disabled={!emailOk} onClick={openMailApp} aria-label="메일로 보내기" title="메일로 보내기">
+              <Send aria-hidden className="size-5" />
             </Button>
-            <Button type="button" size="lg" variant="outline" onClick={copy}>
-              <Copy aria-hidden /> 복사하기
+            <Button type="button" variant="outline" size="icon-lg" onClick={copy} aria-label="내용 복사" title="내용 복사">
+              <Copy aria-hidden className="size-5" />
             </Button>
             {phoneOk ? (
-              <Button size="lg" variant="outline" asChild>
-                <a href={telLink(phone)} onClick={() => { saveContact(); onContact?.(); }}>
-                  <Phone aria-hidden /> 전화하기
+              <Button variant="outline" size="icon-lg" asChild>
+                <a href={telLink(phone)} onClick={() => { saveContact(); onContact?.(); }} aria-label="전화 걸기" title="전화 걸기">
+                  <Phone aria-hidden className="size-5" />
                 </a>
               </Button>
             ) : (
-              <Button type="button" size="lg" variant="outline" disabled>
-                <Phone aria-hidden /> 전화하기
+              <Button type="button" variant="outline" size="icon-lg" disabled aria-label="전화 걸기" title="전화 걸기">
+                <Phone aria-hidden className="size-5" />
               </Button>
             )}
           </div>
