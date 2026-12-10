@@ -15,6 +15,7 @@ import { rosterStore, settingsStore } from "@/lib/hr-store";
 import { useSavePdf } from "@/lib/pdf/save-pdf";
 import { payloadOf } from "@/lib/share/client";
 import { removeArchived, useArchive, type ArchivedPayslips } from "@/lib/archive-store";
+import { useCloudSwitching } from "@/lib/cloud-sync";
 
 /** "11. 19. 14:32" */
 const fmtTime = (iso: string) =>
@@ -22,6 +23,7 @@ const fmtTime = (iso: string) =>
 
 export function RecordsClient() {
   const archive = useArchive();
+  const switching = useCloudSwitching();
   const [month, setMonth] = useState<string | null>(null);
   const [key, setKey] = useState<string | null>(null);
   const [empId, setEmpId] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export function RecordsClient() {
   const settings = settingsStore.use();
   const roster = rosterStore.use();
 
-  if (archive === null) return <p className="text-muted-foreground">불러오는 중…</p>;
+  if (archive === null || switching) return <p className="text-muted-foreground">불러오는 중…</p>;
   if (archive.length === 0) {
     return (
       <Card>

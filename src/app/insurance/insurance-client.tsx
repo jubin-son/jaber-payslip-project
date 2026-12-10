@@ -5,6 +5,7 @@ import { CheckCircle2, Circle, ExternalLink, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useArchive } from "@/lib/archive-store";
+import { useCloudSwitching } from "@/lib/cloud-sync";
 import { toggleInsuranceDone, useInsuranceDone } from "@/lib/insurance-done-store";
 import { daysLeft, insuranceTasks, type InsuranceTask } from "@/lib/insurance-tasks";
 
@@ -30,8 +31,9 @@ function DueTag({ days }: { days: number }) {
 
 export function InsuranceClient() {
   const archive = useArchive();
+  const switching = useCloudSwitching();
   const done = useInsuranceDone();
-  if (archive === null || done === null) return <p className="text-muted-foreground">불러오는 중…</p>;
+  if (archive === null || done === null || switching) return <p className="text-muted-foreground">불러오는 중…</p>;
 
   const tasks = insuranceTasks(archive.map((a) => a.batch));
   if (tasks.length === 0) {

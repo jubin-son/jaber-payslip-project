@@ -41,6 +41,8 @@ let ready = false;
 let applying = false;
 let inflight = 0;
 let lastLoad = 0;
+/** 사업주를 바꿨거나 처음 열어서 그 사업주의 서버 값을 기다리는 중 (화면에 앞 사업주 값·빈 화면을 잠깐 보이지 않게) */
+let switching = false;
 
 function setStatus(next: CloudStatus) {
   status = next;
@@ -135,7 +137,24 @@ function flush() {
 /** 사업주 화면을 열 때, 사업주를 바꿨을 때 부른다. 서버 값을 받아 브라우저 값을 바꾼다 */
 export async function loadOwner(next: string) {
   if (!next) return;
-  if (owner && owner !== next) flush();
+  const changed = owner !== next;
+  if (owner && changed) flush();
+  if (changed) {
+    switching = true;
+    listeners.forEach((l) => l());
+  }
+  try {
+    await load(next);
+  } finally {
+    // 받는 사이에 또 바꿨으면 그쪽 load가 끝낸다
+    if (owner === next && switching) {
+      switching = false;
+      listeners.forEach((l) => l());
+    }
+  }
+}
+
+async function load(next: string) {
   owner = next;
   ready = false;
   lastLoad = Date.now();
@@ -190,6 +209,18 @@ export function startCloudSync(currentOwner: string) {
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("pagehide", flush);
   void loadOwner(currentOwner);
+}
+
+/** 사업주를 바꾼 뒤 그 사업주의 서버 기록을 받는 중이면 true. 이때는 '기록이 없어요' 대신 '불러오는 중'을 보여 준다 */
+export function useCloudSwitching(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => switching,
+    () => false,
+  );
 }
 
 export function useCloudStatus(): CloudStatus {

@@ -118,7 +118,45 @@ export function buildChatContext(archive: ArchivedPayslips[]): ChatContext | nul
   return { text: lines.join("\n"), names };
 }
 
-/** 답에 나온 별칭(직원A, 사업장B…)을 실제 이름으로 되돌린다. 모르는 별칭은 그대로 둔다 */
+/** 한글 끝 글자에 받침이 있으면 true, 받침이 ㄹ이면 "ㄹ", 한글이 아니면 null */
+function finalConsonant(word: string): boolean | "ㄹ" | null {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return null;
+  const jong = code % 28;
+  return jong === 0 ? false : jong === 8 ? "ㄹ" : true;
+}
+
+/** [받침 있을 때, 없을 때]. 긴 것부터 맞춘다 */
+const PARTICLES: [string, string][] = [
+  ["이에요", "예요"],
+  ["이랑", "랑"],
+  ["으로", "로"],
+  ["은", "는"],
+  ["이", "가"],
+  ["을", "를"],
+  ["과", "와"],
+];
+const PARTICLE_RE = PARTICLES.flat()
+  .sort((a, b) => b.length - a.length)
+  .join("|");
+
+/** 이름 뒤 조사를 받침에 맞춘다. AI는 별칭(직원A)에 맞춰 조사를 붙여서 실제 이름과 안 맞을 수 있다 */
+function fixParticle(name: string, particle: string): string {
+  const pair = PARTICLES.find((p) => p.includes(particle));
+  const fc = finalConsonant(name);
+  if (!pair || fc === null) return particle;
+  if (pair[0] === "으로") return fc === true ? "으로" : "로"; // ㄹ 받침은 '로'
+  return fc ? pair[0] : pair[1];
+}
+
+/** 답에 나온 별칭(직원A, 사업장B…)을 실제 이름으로 되돌리고, 바로 뒤 조사도 이름에 맞춘다. 모르는 별칭은 그대로 둔다 */
 export function restoreNames(text: string, names: Record<string, string>): string {
-  return text.replace(/(직원|사업장)[A-Z]+/g, (a) => names[a] ?? a);
+  // 조사는 뒤에 한글이 더 붙지 않을 때만 조사로 본다 ('직원A이번'의 '이'는 조사가 아니다)
+  const re = new RegExp(`(?:직원|사업장)[A-Z]+(?:(${PARTICLE_RE})(?![가-힣]))?`, "g");
+  return text.replace(re, (m: string, particle?: string) => {
+    const alias = particle ? m.slice(0, -particle.length) : m;
+    const name = names[alias];
+    if (!name) return m;
+    return particle ? name + fixParticle(name, particle) : name;
+  });
 }
