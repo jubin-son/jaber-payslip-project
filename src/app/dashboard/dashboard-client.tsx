@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { periodText, won } from "@/app/payslips/use-reviewed";
 import { useArchive } from "@/lib/archive-store";
+import { useCloudSwitching } from "@/lib/cloud-sync";
 import { useOwner } from "@/lib/hr-store";
 import {
   companiesOf,
@@ -25,6 +26,7 @@ const tone = (diff: number) => (diff > 0 ? "text-rose-600" : diff < 0 ? "text-bl
 
 export function DashboardClient() {
   const all = useArchive();
+  const switching = useCloudSwitching();
   const owner = useOwner();
   // 로그인한 사업주의 사업장 기록만 본다 (사업장코드가 없는 기록은 이름이 같을 때만)
   const archive =
@@ -36,7 +38,7 @@ export function DashboardClient() {
   const [tab, setTab] = useState<"all" | "employee">("all");
   const [empKey, setEmpKey] = useState<string | null>(null);
 
-  if (archive === null) return <p className="text-muted-foreground">불러오는 중…</p>;
+  if (archive === null || switching) return <p className="text-muted-foreground">불러오는 중…</p>;
   if (archive.length === 0) {
     return (
       <Card>
