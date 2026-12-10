@@ -3,6 +3,14 @@
 // 화면의 명세서(src/app/payslips/payslip-card.tsx)와 같은 내용·순서로 그린다. 한 직원이 A4 한 쪽.
 import path from "node:path";
 import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+// pdfkit은 기본 글꼴(Helvetica)을 실행 중에 require로 따로 불러오는데, Vercel 배포에는 이 파일이 빠져서
+// 배포 주소에서만 PDF가 500으로 실패했다(12/10). 직접 import해서 등록하면 배포에 함께 실린다.
+// pdfkit은 next.config의 serverExternalPackages에 있어 react-pdf와 같은 pdfkit을 쓴다
+import { registerStdFonts } from "pdfkit";
+import Helvetica from "pdfkit/standard-fonts/Helvetica";
+import HelveticaBold from "pdfkit/standard-fonts/HelveticaBold";
+import HelveticaBoldOblique from "pdfkit/standard-fonts/HelveticaBoldOblique";
+import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import { dateText, identityParts, periodText, won } from "@/lib/format";
 import { calcMethodOf, overtimeRuleText, type StatementContext } from "@/lib/wage-statement";
 import type { EmployeePay, PayItem, PayrollBatch } from "@/types/payroll";
@@ -13,6 +21,7 @@ const FONT = "Pretendard";
 let registered = false;
 function registerFonts() {
   if (registered) return;
+  registerStdFonts(Helvetica, HelveticaBold, HelveticaOblique, HelveticaBoldOblique);
   const dir = path.join(process.cwd(), "src/fonts");
   Font.register({
     family: FONT,
