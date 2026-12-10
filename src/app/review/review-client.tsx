@@ -1039,27 +1039,28 @@ export function InquiryDialog({
         </label>
         {note && <p role="status" className="text-sm text-emerald-700">{note}</p>}
         {inline ? (
+          // 순서: 문자 → 메일 → 복사 → 전화 (사장님이 가장 많이 쓰는 문자를 맨 앞에)
           <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="lg" disabled={!phoneOk} onClick={openSms}>
+              <MessageSquare aria-hidden /> 문자로 보내기
+            </Button>
+            <Button type="button" size="lg" variant="outline" disabled={!emailOk} onClick={openMailApp}>
+              <Send aria-hidden /> 메일로 보내기
+            </Button>
+            <Button type="button" size="lg" variant="outline" onClick={copy}>
+              <Copy aria-hidden /> 복사하기
+            </Button>
             {phoneOk ? (
-              <Button size="lg" asChild>
+              <Button size="lg" variant="outline" asChild>
                 <a href={telLink(phone)} onClick={() => { saveContact(); onContact?.(); }}>
                   <Phone aria-hidden /> 전화하기
                 </a>
               </Button>
             ) : (
-              <Button type="button" size="lg" disabled>
+              <Button type="button" size="lg" variant="outline" disabled>
                 <Phone aria-hidden /> 전화하기
               </Button>
             )}
-            <Button type="button" size="lg" variant="outline" disabled={!emailOk} onClick={openMailApp}>
-              <Send aria-hidden /> 메일로 보내기
-            </Button>
-            <Button type="button" size="lg" variant="outline" disabled={!phoneOk} onClick={openSms}>
-              <MessageSquare aria-hidden /> 문자로 보내기
-            </Button>
-            <Button type="button" size="lg" variant="outline" onClick={copy}>
-              <Copy aria-hidden /> 복사하기
-            </Button>
           </div>
         ) : (
         <div className="flex flex-wrap items-center justify-end gap-2">
