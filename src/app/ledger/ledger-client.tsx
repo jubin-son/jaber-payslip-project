@@ -1,12 +1,16 @@
 "use client";
 // 급여대장 화면: 업로드 → 직원 연결 → 수당 매핑을 마친 급여대장을 직원별 표로 보여 준다.
-// 이 화면을 열면 월별 명세서 기록에도 저장된다(명세서 변환 화면과 같다). 여기서 명세서 발송·전체 명세서로 간다.
+// 이 화면을 열면 월별 명세서 기록에도 저장된다(전체 급여명세서 화면과 같다). 직원 이름을 누르면 명세서 미리보기,
+// 표 아래에는 임금명세서 기재 확인 메모가 있다. 여기서 명세서 발송·전체 명세서로 간다.
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Send } from "lucide-react";
+import { statementContextOf } from "@/app/payslips/payslip-card";
+import { HeadcountInfo, StatementNotes } from "@/app/payslips/statement-notes";
+import { statementNotes } from "@/lib/wage-statement";
 import { Button } from "@/components/ui/button";
 import { archiveBatches } from "@/lib/archive-store";
-import { incomeTypeOfEmployee, rosterStore } from "@/lib/hr-store";
+import { incomeTypeOfEmployee, rosterStore, settingsStore } from "@/lib/hr-store";
 import { dateText, periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import type { EmployeePay, PayrollBatch } from "@/types/payroll";
 
@@ -42,6 +46,7 @@ const GROUP_TEXT = { taxed: "과세", taxFree: "비과세", deduction: "공제" 
 export function LedgerClient() {
   const reviewed = useReviewed();
   const roster = rosterStore.use();
+  const settings = settingsStore.use();
   // 급여대장을 등록하면 월별 명세서 기록에도 저장한다 (같은 사업장·귀속월이면 최신 내용으로 덮어쓴다)
   const readyBatches = reviewed.status === "ready" ? reviewed.batches : null;
   const readyIssuable = reviewed.status === "ready" ? reviewed.issuable : null;
@@ -80,6 +85,12 @@ export function LedgerClient() {
   const rows = byType(tab);
   const columns = columnsOf(rows);
   const errorIds = new Set(batch.employees.filter((e) => e.issues.some((i) => i.level === "error")).map((e) => e.id));
+  // 임금명세서에 꼭 적을 내용 점검 (근로형태·사업장 규모 기준). 명세서를 만들 수 있는 직원만 본다
+  const ctx = statementContextOf(settings, roster, batch);
+  const noted = batch.employees
+    .filter((e) => !errorIds.has(e.id))
+    .map((e) => ({ e, notes: statementNotes(e, ctx.forEmployee(e)) }))
+    .filter((x) => x.notes.length > 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -124,18 +135,19 @@ export function LedgerClient() {
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2 pb-3">
+        {/* 폰: 발송을 맨 위 한 줄로 크게, 나머지 둘은 반씩. 컴퓨터: 한 줄 */}
+        <div className="grid grid-cols-2 gap-2 pb-3 sm:flex sm:flex-wrap">
+          <Button className="col-span-2 sm:order-last" asChild>
+            <Link href="/send">
+              <Send /> 급여명세서 발송
+            </Link>
+          </Button>
           <Button variant="outline" onClick={() => void downloadExcel(batch, rows, columns, tab)} disabled={rows.length === 0}>
             <FileSpreadsheet /> 엑셀로 저장
           </Button>
           <Button variant="outline" asChild>
             <Link href="/payslips">
               <FileText /> 전체 급여명세서
-            </Link>
-          </Button>
-          <Button asChild>
-            <Link href="/send">
-              <Send /> 급여명세서 발송
             </Link>
           </Button>
         </div>
@@ -146,18 +158,99 @@ export function LedgerClient() {
           {tab === "근로소득" ? "근로소득" : "사업소득(3.3%)"} 직원이 없어요.
         </p>
       ) : (
-        <LedgerTable rows={rows} columns={columns} errorIds={errorIds} />
+        <>
+          {/* 폰에서는 칸이 많은 표 대신 직원별 카드, 컴퓨터에서는 표 */}
+          <LedgerCards rows={rows} errorIds={errorIds} />
+          <div className="hidden sm:block">
+            <LedgerTable rows={rows} columns={columns} errorIds={errorIds} />
+          </div>
+        </>
       )}
 
       {errorIds.size > 0 && (
         <p className="text-sm text-rose-700">
-          빨간 점이 있는 직원은 금액이 맞지 않아요.{" "}
+          금액이 맞지 않는 직원(빨간 표시)이 있어요.{" "}
           <Link href="/review" className="font-semibold underline">
             확인·수정
           </Link>
           에서 고치면 명세서를 보낼 수 있어요.
         </p>
       )}
+
+      <section className="flex flex-col gap-3 rounded-2xl bg-white px-5 py-4 text-sm ring-1 ring-neutral-200">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-bold">
+            명세서 기재 확인{" "}
+            {noted.length > 0 ? <span className="text-amber-700">{noted.length}명</span> : <span className="text-emerald-700">이상 없어요</span>}
+          </h3>
+          <HeadcountInfo batch={batch} from="ledger" />
+        </div>
+        <p className="text-muted-foreground">
+          근로형태·사업장 규모에 따라 임금명세서에 꼭 적어야 할 내용을 점검했어요. 담당자만 보는 메모라 직원 명세서에는 나가지 않고, 발송도 막지 않아요.
+        </p>
+        {noted.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {noted.map(({ e }) => (
+              <div key={e.id} className="flex flex-col gap-1">
+                <p className="font-semibold">{e.name}</p>
+                <StatementNotes employee={e} ctx={ctx.forEmployee(e)} bare />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** 폰 화면용: 직원 한 명에 카드 한 장. 누르면 그 직원 명세서 미리보기 */
+function LedgerCards({ rows, errorIds }: { rows: EmployeePay[]; errorIds: Set<string> }) {
+  const sum = (f: (e: EmployeePay) => number) => rows.reduce((n, e) => n + f(e), 0);
+  return (
+    <div className="flex flex-col gap-2.5 sm:hidden">
+      <div className="flex items-baseline justify-between rounded-2xl bg-indigo-600 px-5 py-4 text-white">
+        <span className="text-sm font-medium text-indigo-100">실지급 합계 · {rows.length}명</span>
+        <span className="text-xl font-bold tabular-nums">{num(sum((e) => e.netPay))}원</span>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {rows.map((e) => {
+          const error = errorIds.has(e.id);
+          const body = (
+            <>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex items-center gap-1.5 text-base font-semibold">
+                  {e.name}
+                  {error && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">금액 확인</span>}
+                </span>
+                <span className="flex flex-col text-xs leading-relaxed text-muted-foreground tabular-nums">
+                  <span>지급 {num(e.totalEarnings)}</span>
+                  <span>공제 {num(e.totalDeductions)}</span>
+                </span>
+              </div>
+              <span className="flex flex-col items-end">
+                <span className="text-[11px] text-muted-foreground">실지급</span>
+                <span className="text-lg font-bold tabular-nums text-indigo-950">{num(e.netPay)}원</span>
+              </span>
+              {!error && <ChevronRight className="size-5 shrink-0 text-neutral-300" />}
+            </>
+          );
+          return (
+            <li key={e.id}>
+              {error ? (
+                <div className="flex items-center gap-3 rounded-2xl bg-white px-4 py-4 ring-1 ring-rose-200">{body}</div>
+              ) : (
+                <Link
+                  href={`/p/${e.id}?preview=1&from=ledger`}
+                  className="flex items-center gap-3 rounded-2xl bg-white px-4 py-4 ring-1 ring-neutral-200 active:bg-neutral-50"
+                >
+                  {body}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="px-1 text-xs text-muted-foreground">항목별 금액은 직원을 누르거나 &apos;엑셀로 저장&apos;으로 볼 수 있어요.</p>
     </div>
   );
 }
@@ -217,10 +310,21 @@ function LedgerTable({ rows, columns, errorIds }: { rows: EmployeePay[]; columns
             <tr key={e.id} className="hover:bg-neutral-50/70">
               <td className={`${cell} ${stickyNo} border-l-0 bg-white text-center text-neutral-500`}>{i + 1}</td>
               <td className={`${cell} ${stickyName} bg-white text-left font-medium`}>
-                <span className="inline-flex items-center gap-1.5">
-                  {e.name}
-                  {errorIds.has(e.id) && <span className="size-2 rounded-full bg-rose-500" title="금액이 맞지 않아요" />}
-                </span>
+                {errorIds.has(e.id) ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    {e.name}
+                    <span className="size-2 rounded-full bg-rose-500" title="금액이 맞지 않아요" />
+                  </span>
+                ) : (
+                  // 이름을 누르면 그 직원이 받을 명세서 미리보기 (직원 열람 기록은 남지 않는다)
+                  <Link
+                    href={`/p/${e.id}?preview=1&from=ledger`}
+                    className="font-semibold text-indigo-700 underline decoration-indigo-200 decoration-2 underline-offset-4 hover:decoration-indigo-600"
+                    title="명세서 미리보기"
+                  >
+                    {e.name}
+                  </Link>
+                )}
               </td>
               <td className={`${td} bg-indigo-50/60 font-bold text-indigo-950`}>{num(e.netPay)}</td>
               <td className={td}>{num(e.totalEarnings)}</td>

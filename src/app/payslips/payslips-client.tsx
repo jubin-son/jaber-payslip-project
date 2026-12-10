@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { statementContextOf, useStatementContext } from "./payslip-card";
+import { statementContextOf } from "./payslip-card";
 import { ChevronRight } from "lucide-react";
 import { withFrom } from "@/components/common/return-bar";
 import { rosterStore, settingsStore } from "@/lib/hr-store";
-import { statementNotes, type StatementContext } from "@/lib/wage-statement";
-import type { EmployeePay, PayrollBatch } from "@/types/payroll";
+import { statementNotes } from "@/lib/wage-statement";
+import { HeadcountInfo, StatementNotes } from "./statement-notes";
 import { periodText, useReviewed, won } from "./use-reviewed";
 import { archiveBatches } from "@/lib/archive-store";
 
@@ -27,46 +27,6 @@ function Guide({ title, text, href, button }: { title: string; text: string; hre
         </Button>
       </CardContent>
     </Card>
-  );
-}
-
-/** 사업장 규모 표시: 기본 관리 설정값인지, 급여대장 인원으로 추정했는지 */
-function HeadcountInfo({ batch }: { batch: PayrollBatch }) {
-  const ctx = useStatementContext(batch);
-  return (
-    <span>
-      상시근로자 <b>{ctx.headcount === "5이상" ? "5명 이상" : "5명 미만"}</b>{" "}
-      <span className="text-muted-foreground">
-        {ctx.estimated ? `(급여대장 ${ctx.count}명으로 추정 · ` : "(기본 관리 설정 · "}
-        <Link href={withFrom("/settings", "payslips")} className="underline underline-offset-2">
-          바꾸기
-        </Link>
-        )
-      </span>
-    </span>
-  );
-}
-
-/** 발송 전에 담당자만 보는 임금명세서 기재 확인 메모. 직원 명세서에는 나가지 않는다 */
-function StatementNotes({ employee, ctx }: { employee: EmployeePay; ctx: StatementContext }) {
-  const notes = statementNotes(employee, ctx);
-  if (notes.length === 0) return null;
-  return (
-    <section className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-      <h3 className="font-semibold">명세서 기재 확인 {notes.length}건</h3>
-      <ul className="flex flex-col gap-1.5">
-        {notes.map((n, i) => (
-          <li key={i} className="flex gap-2">
-            <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.level === "warning" ? "bg-amber-500" : "bg-sky-500"}`} />
-            <span>
-              <span className="font-medium">{n.level === "warning" ? "확인 필요" : "참고"} · </span>
-              {n.message}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="text-xs opacity-80">근로형태·사업장 규모에 따라 임금명세서에 적을 내용을 점검한 메모예요. 금액은 바꾸지 않고, 발송도 막지 않아요.</p>
-    </section>
   );
 }
 
@@ -181,7 +141,7 @@ export function PayslipsClient() {
         <details className="rounded-2xl bg-white px-5 py-4 text-sm ring-1 ring-neutral-200/70">
           <summary className="cursor-pointer font-medium">담당자 확인 메모 {noted.length}명</summary>
           <div className="mt-3 flex flex-col gap-3">
-            <HeadcountInfo batch={batch} />
+            <HeadcountInfo batch={batch} from="payslips" />
             {noted.map(({ e }) => (
               <div key={e.id} className="flex flex-col gap-1">
                 <p className="font-semibold">{e.name}</p>

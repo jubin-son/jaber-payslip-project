@@ -9,7 +9,8 @@ export const STEPS = [
   // AI 정리(/organize)는 화면에 보여주지 않고 '명세서 변환하기' 안에서 돈다
   { href: "/upload", no: 1, label: "업로드" },
   { href: "/review", no: 2, label: "확인·수정" },
-  { href: "/payslips", no: 3, label: "명세서 변환" },
+  // 매핑을 마치고 '급여대장 등록'을 누르면 오는 화면. 직원별 명세서(/payslips)는 이 단계 안에 든다
+  { href: "/ledger", no: 3, label: "급여대장" },
   // 처음 쓰는 사장님이 업로드부터 발송까지 한 줄로 따라가게, 발송하기도 작성 단계에 넣는다 (발송 결과는 단계가 아니다)
   { href: "/send", no: 4, label: "발송" },
 ];
@@ -19,6 +20,7 @@ export function stepOf(pathname: string) {
   if (pathname.startsWith("/organize")) return STEPS[0];
   if (pathname.startsWith("/send/")) return undefined; // 발송 결과·재발송은 단계가 아니다
   if (pathname.startsWith("/check")) return STEPS[1]; // 확인 결과(세무사 문의)는 2단계 안에 든다
+  if (pathname.startsWith("/payslips")) return STEPS[2]; // 전체 급여명세서는 급여대장 단계 안에 든다
   return STEPS.find((s) => pathname === s.href || pathname.startsWith(`${s.href}/`));
 }
 

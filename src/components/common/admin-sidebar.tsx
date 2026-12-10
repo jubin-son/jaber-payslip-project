@@ -9,7 +9,7 @@ import { jaberCompanies } from "@/lib/jaber-db";
 import { ownerStore, useOwner } from "@/lib/hr-store";
 import { STEPS, stepOf } from "./site-header";
 
-// 사업주 화면 왼쪽 메뉴. 맨 위에 내 사업장, 아래로 급여명세서 작성(업로드 → 확인·수정 → 명세서 변환 → 발송)을 먼저 두고,
+// 사업주 화면 왼쪽 메뉴. 맨 위에 내 사업장, 아래로 급여명세서 작성(업로드 → 확인·수정 → 급여대장 → 발송)을 먼저 두고,
 // 발송 결과·급여명세서 관리·기본 관리·임직원 관리는 그 아래에 둔다.
 type Item = { href: string; label: string; on: (pathname: string) => boolean; children?: Item[]; numbered?: boolean };
 

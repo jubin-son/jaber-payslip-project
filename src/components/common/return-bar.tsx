@@ -7,7 +7,8 @@ import { useSyncExternalStore } from "react";
 
 export const RETURN_PAGES: Record<string, { href: string; label: string }> = {
   check: { href: "/check", label: "확인 화면" },
-  payslips: { href: "/payslips", label: "명세서 변환" },
+  ledger: { href: "/ledger", label: "급여대장" },
+  payslips: { href: "/payslips", label: "전체 급여명세서" },
   send: { href: "/send", label: "발송 화면" },
 };
 

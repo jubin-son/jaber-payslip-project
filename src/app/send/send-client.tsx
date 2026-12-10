@@ -397,8 +397,8 @@ export function SendClient() {
           <Link href="/send/history" className="underline underline-offset-2">
             발송 결과 보기
           </Link>
-          <Link href="/payslips" className="underline underline-offset-2">
-            명세서 변환
+          <Link href="/ledger" className="underline underline-offset-2">
+            급여대장
           </Link>
           {alreadySent > 0 && (
             <button type="button" className="underline underline-offset-2" onClick={clearSent}>
