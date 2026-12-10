@@ -66,6 +66,11 @@ export function archiveBatches(batches: PayrollBatch[], issuable: Set<string>) {
   if (next !== cur) write(next);
 }
 
+/** 이 사업장(코드 또는 이름)의 월별 기록이 하나라도 있는가 — 한 번이라도 변환해 저장해 봤다는 뜻 */
+export function hasArchivedFor(companyKey: string): boolean {
+  return read().some((a) => a.key.startsWith(`${companyKey}|`));
+}
+
 export function removeArchived(key: string) {
   write(read().filter((a) => a.key !== key));
 }
