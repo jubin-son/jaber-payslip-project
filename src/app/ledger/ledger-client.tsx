@@ -13,6 +13,7 @@ import { archiveBatches } from "@/lib/archive-store";
 import { incomeTypeOfEmployee, rosterStore, settingsStore } from "@/lib/hr-store";
 import { dateText, periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import type { EmployeePay, PayrollBatch } from "@/types/payroll";
+import { AUTO_MAPPED_KEY, type AutoMapped } from "@/lib/auto-mapped";
 
 const num = (n: number) => Math.round(n).toLocaleString("ko-KR");
 
@@ -54,6 +55,14 @@ export function LedgerClient() {
     if (readyBatches && readyIssuable) archiveBatches(readyBatches, readyIssuable);
   }, [readyBatches, readyIssuable]);
 
+  const [autoMapped, setAutoMapped] = useState<AutoMapped | null>(null);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(AUTO_MAPPED_KEY);
+      if (raw) setAutoMapped(JSON.parse(raw) as AutoMapped);
+      sessionStorage.removeItem(AUTO_MAPPED_KEY);
+    } catch {}
+  }, []);
   const [idx, setIdx] = useState(0);
   const [tab, setTab] = useState<"근로소득" | "사업소득">("근로소득");
 
@@ -94,6 +103,24 @@ export function LedgerClient() {
 
   return (
     <div className="flex flex-col gap-6">
+      {autoMapped && (
+        <div className="flex items-start justify-between gap-3 rounded-2xl bg-indigo-50 px-5 py-4 text-sm text-indigo-950">
+          <p>
+            <b>직원 {autoMapped.employees}명·항목 {autoMapped.items}개를 지난번 확인한 대로 자동으로 연결했어요.</b> 잘못 이어졌으면{" "}
+            <Link href="/employees" className="font-semibold underline underline-offset-2">
+              임직원 관리
+            </Link>
+            나{" "}
+            <Link href="/settings" className="font-semibold underline underline-offset-2">
+              기본 관리
+            </Link>
+            의 &apos;엑셀 항목 연결&apos;에서 바꿀 수 있어요.
+          </p>
+          <button type="button" aria-label="안내 닫기" className="shrink-0 text-indigo-700" onClick={() => setAutoMapped(null)}>
+            ✕
+          </button>
+        </div>
+      )}
       {/* 달 이동 */}
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{periodText(batch.payPeriod)}</h2>

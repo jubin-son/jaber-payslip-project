@@ -12,11 +12,13 @@ import { linkEmployee } from "@/lib/jaber-match";
 import { normalizeLabel } from "@/lib/parser/dictionary";
 import type { JaberEmployee } from "@/lib/jaber-db";
 import type { PayrollBatch } from "@/types/payroll";
-import { employeeKeyOf, MappingSteps, type MappingResult } from "./mapping-steps";
+import { archiveKeyOf, hasArchivedFor } from "@/lib/archive-store";
+import { autoMapping, employeeKeyOf, MappingSteps, type MappingResult } from "./mapping-steps";
 import { fixesOf } from "@/app/check/fixes";
 import { isEmail, isPhone, mailtoLink, smsLink, numberProblems } from "@/lib/accountant-mail";
 import { setCustomLinks } from "@/lib/parser/dictionary";
 import { Button } from "@/components/ui/button";
+import { AUTO_MAPPED_KEY } from "@/lib/auto-mapped";
 
 const ACCEPT = ".xlsx,.xls,.csv,.pdf";
 
@@ -173,6 +175,19 @@ export function UploadClient() {
         return;
       }
       setNotice(null);
+      try {
+        sessionStorage.removeItem(AUTO_MAPPED_KEY);
+      } catch {}
+      // 첫 달은 직접 확인하고, 이미 변환해 둔 사업장이라 직원·항목이 전부 자동으로 이어지면 이 단계를 건너뛴다
+      const known = result.batches.every((b) => hasArchivedFor(archiveKeyOf(b).split("|")[0]));
+      const auto = known ? autoMapping(result.batches) : null;
+      if (auto) {
+        try {
+          sessionStorage.setItem(AUTO_MAPPED_KEY, JSON.stringify({ employees: auto.employeeCount, items: auto.itemCount }));
+        } catch {}
+        void applyMapping(auto.result);
+        return;
+      }
       setMapping(result.batches);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
