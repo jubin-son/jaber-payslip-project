@@ -11,6 +11,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { dateText, periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import type { EmployeePay, PayrollBatch } from "@/types/payroll";
 import { rosterStore, settingsStore } from "@/lib/hr-store";
+import { useArchive } from "@/lib/archive-store";
+import { useInsuranceDone } from "@/lib/insurance-done-store";
+import { insuranceTasks } from "@/lib/insurance-tasks";
 import { statementContextOf } from "@/app/payslips/payslip-card";
 import { newShareId, payloadOf, publishShares, useRemoteOpens, type PublishItem } from "@/lib/share/client";
 import { availability, CHANNEL_LABEL, defaultPick, maskEmail, maskPhone, secretNote, unsentReason, type Channel, type Pick } from "./channels";
@@ -53,6 +56,8 @@ export function SendClient() {
   const roster = rosterStore.use();
   const settings = settingsStore.use();
   const remoteOpens = useRemoteOpens(sendState?.shares);
+  const archive = useArchive();
+  const insuranceDone = useInsuranceDone();
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [batchIdx, setBatchIdx] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -181,6 +186,9 @@ export function SendClient() {
       : sentPeople.length > 0
         ? `${sentPeople.length === total ? `${total}명에게` : `총 ${total}명 중 ${sentPeople.length}명에게`} 보냈어요`
         : "보낼 사람이 없어요";
+  // 다 보낸 뒤: 큰 버튼을 '발송 결과 보기'로 바꾸고, 신고할 일이 있을 때만 4대보험 버튼을 보여 준다
+  const allSent = toSendPeople === 0 && sentPeople.length > 0;
+  const insuranceTodo = archive && insuranceDone ? insuranceTasks(archive.map((a) => a.batch)).filter((t) => !insuranceDone[t.id]).length : 0;
   const sendable = ready.filter((e) => !blockedPeople.some((x) => x.id === e.id));
 
   return (
@@ -380,32 +388,55 @@ export function SendClient() {
 
       {/* 아래 고정: 큰 버튼 하나 */}
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 border-t bg-white/95 px-4 pb-5 pt-3 backdrop-blur">
-        <Button
-          size="lg"
-          className="h-14 w-full max-w-xl rounded-2xl text-base font-bold"
-          disabled={toSend.length === 0 || sending}
-          onClick={() => sendItems(toSend)}
-        >
-          {sending ? "보내는 중…" : toSendPeople > 0 ? `${toSendPeople}명에게 보내기` : "보낼 대상이 없어요"}
-        </Button>
-        <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
-          {!schedule && toSend.length > 0 && (
-            <button type="button" className="underline underline-offset-2" onClick={() => setMode("later")}>
-              예약해서 보내기
-            </button>
-          )}
-          <Link href="/send/history" className="underline underline-offset-2">
-            발송 결과 보기
-          </Link>
-          <Link href="/ledger" className="underline underline-offset-2">
-            급여대장
-          </Link>
-          {alreadySent > 0 && (
-            <button type="button" className="underline underline-offset-2" onClick={clearSent}>
+        {allSent ? (
+          <>
+            <Button asChild size="lg" className="h-14 w-full max-w-xl rounded-2xl text-base font-bold">
+              <Link href="/send/history">발송 결과 보기</Link>
+            </Button>
+            <div className="grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+              {insuranceTodo > 0 && (
+                <Button asChild variant="outline" className="h-12 rounded-2xl text-[15px]">
+                  <Link href="/insurance">4대보험 신고 {insuranceTodo}건</Link>
+                </Button>
+              )}
+              <Button asChild variant="outline" className={`h-12 rounded-2xl text-[15px] ${insuranceTodo > 0 ? "" : "sm:col-span-2"}`}>
+                <Link href="/dashboard">대시보드로</Link>
+              </Button>
+            </div>
+            <button type="button" className="text-sm text-muted-foreground underline underline-offset-2" onClick={clearSent}>
               발송 기록 지우기
             </button>
-          )}
-        </div>
+          </>
+        ) : (
+          <>
+            <Button
+              size="lg"
+              className="h-14 w-full max-w-xl rounded-2xl text-base font-bold"
+              disabled={toSend.length === 0 || sending}
+              onClick={() => sendItems(toSend)}
+            >
+              {sending ? "보내는 중…" : toSendPeople > 0 ? `${toSendPeople}명에게 보내기` : "보낼 대상이 없어요"}
+            </Button>
+            <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+              {!schedule && toSend.length > 0 && (
+                <button type="button" className="underline underline-offset-2" onClick={() => setMode("later")}>
+                  예약해서 보내기
+                </button>
+              )}
+              <Link href="/send/history" className="underline underline-offset-2">
+                발송 결과 보기
+              </Link>
+              <Link href="/ledger" className="underline underline-offset-2">
+                급여대장
+              </Link>
+              {alreadySent > 0 && (
+                <button type="button" className="underline underline-offset-2" onClick={clearSent}>
+                  발송 기록 지우기
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
