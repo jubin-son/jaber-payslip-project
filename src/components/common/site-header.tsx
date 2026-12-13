@@ -115,7 +115,8 @@ function StepNav({ currentNo, className = "" }: { currentNo: number; className?:
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-neutral-100 bg-white py-10 print:hidden">
+    // 아래쪽은 화면에 떠 있는 '자버 도우미' 버튼이 글씨를 가리지 않게 넉넉히 비워 둔다
+    <footer className="border-t border-neutral-100 bg-white pb-28 pt-10 print:hidden">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 text-sm text-neutral-400 sm:px-6">
         <span className="font-bold text-neutral-600">자버 급여명세서 시제품</span>
         <span>화면에 나오는 사업장·직원·금액은 모두 가상 데이터입니다</span>
