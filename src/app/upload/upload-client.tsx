@@ -7,8 +7,9 @@ import { detectKind, readFile, type RawFile } from "@/lib/parser/read-file";
 import { extractFiles } from "@/lib/parser/extract";
 import { saveParseResult } from "@/lib/store";
 import { takePendingFiles } from "@/lib/pending-files";
-import { companyOf, getOwner, nextMemberId, rosterStore, settingsStore, updateBusiness, useOwner } from "@/lib/hr-store";
-import { linkEmployee } from "@/lib/jaber-match";
+import { companyOf, getOwner, nextMemberId, ownerStore, rosterStore, settingsStore, updateBusiness, useOwner } from "@/lib/hr-store";
+import { AUTO_SWITCH_WORKPLACE, findOtherWorkplace, linkEmployee } from "@/lib/jaber-match";
+import { whenSwitched } from "@/lib/cloud-sync";
 import { normalizeLabel } from "@/lib/parser/dictionary";
 import type { JaberEmployee } from "@/lib/jaber-db";
 import type { PayrollBatch } from "@/types/payroll";
@@ -161,20 +162,34 @@ export function UploadClient() {
 
   /** '명세서 변환하기': 지금 사전·명부로 한 번 읽어 보고, 직원 연결·수당 매핑 단계를 보여 준다 */
   async function convert() {
+    const files = done.map((i) => i.file!);
+    let switchedTo: string | null = null;
+    // 로그인 전 임시: 파일이 다른 사업장 것이면 그 사업장으로 바꾼 뒤 읽는다 (안 바꾸면 직원이 전부 '못 찾음'이 된다)
+    if (AUTO_SWITCH_WORKPLACE) {
+      try {
+        const before = getOwner();
+        setCustomLinks(before?.business.itemLinks ?? []);
+        const probe = extractFiles(files, rosterStore.get());
+        const other = before ? findOtherWorkplace(probe.batches, before.workplaces) : undefined;
+        if (other) {
+          ownerStore.set(() => other.code);
+          await whenSwitched();
+          switchedTo = other.name;
+        }
+      } catch (e) {
+        console.error("사업장 자동 전환 실패:", e);
+      }
+    }
     const owner = getOwner();
     setCustomLinks(owner?.business.itemLinks ?? []);
     try {
-      const result = extractFiles(
-        done.map((i) => i.file!),
-        rosterStore.get(),
-        owner?.workplaces,
-      );
+      const result = extractFiles(files, rosterStore.get(), owner?.workplaces);
       if (result.batches.length === 0) {
         const why = result.skipped.map((x) => `${x.fileName}: ${x.reason}`).join(" / ");
         setNotice(`급여 표를 찾지 못했어요. ${why}`);
         return;
       }
-      setNotice(null);
+      setNotice(switchedTo ? `파일에 적힌 상호를 보고 사업장을 ${switchedTo}(으)로 바꿨어요.` : null);
       try {
         sessionStorage.removeItem(AUTO_MAPPED_KEY);
       } catch {}
@@ -306,12 +321,20 @@ export function UploadClient() {
 
   if (mapping) {
     return (
-      <MappingSteps
-        batches={mapping}
-        roster={rosterStore.get() ?? []}
-        onCancel={() => setMapping(null)}
-        onDone={(r) => void applyMapping(r)}
-      />
+      <div className="flex flex-col gap-4">
+        {notice && (
+          <div role="status" className="flex items-start gap-3 rounded-2xl bg-sky-50 px-5 py-4 text-sm text-sky-800">
+            <Info className="mt-0.5 size-4 shrink-0" />
+            <span className="flex-1">{notice}</span>
+          </div>
+        )}
+        <MappingSteps
+          batches={mapping}
+          roster={rosterStore.get() ?? []}
+          onCancel={() => setMapping(null)}
+          onDone={(r) => void applyMapping(r)}
+        />
+      </div>
     );
   }
 

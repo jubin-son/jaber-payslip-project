@@ -211,6 +211,23 @@ export function startCloudSync(currentOwner: string) {
   void loadOwner(currentOwner);
 }
 
+/** 사업주를 바꾼 뒤 서버 값을 다 받을 때까지 기다린다 (바꾸는 중이 아니면 바로 끝난다. 오래 걸리면 포기하고 넘어간다) */
+export function whenSwitched(timeoutMs = 6000): Promise<void> {
+  return new Promise((resolve) => {
+    if (!switching) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      listeners.delete(check);
+      resolve();
+    };
+    const check = () => {
+      if (!switching) done();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    listeners.add(check);
+  });
+}
+
 /** 사업주를 바꾼 뒤 그 사업주의 서버 기록을 받는 중이면 true. 이때는 '기록이 없어요' 대신 '불러오는 중'을 보여 준다 */
 export function useCloudSwitching(): boolean {
   return useSyncExternalStore(
