@@ -39,9 +39,8 @@ export async function askGemini({
   timeoutMs?: number;
 }): Promise<string> {
   if (!KEY) throw new GeminiError(501, "GEMINI_API_KEY가 없어요");
-  let res: Response;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+  const call = () =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
       // Gemini가 가끔 답을 안 주고 붙잡고 있어서 시간이 지나면 끊는다
@@ -57,6 +56,14 @@ export async function askGemini({
         },
       }),
     });
+  let res: Response;
+  try {
+    res = await call();
+    // 503은 Gemini가 잠깐 붐빌 때 나온다. 조금 쉬었다가 두 번까지 다시 묻는다
+    for (let n = 1; n <= 2 && res.status === 503; n++) {
+      await new Promise((r) => setTimeout(r, n * 800));
+      res = await call();
+    }
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") throw new GeminiError(504, "시간 초과");
     throw new GeminiError(502, String(err));

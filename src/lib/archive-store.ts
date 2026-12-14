@@ -71,6 +71,11 @@ export function hasArchivedFor(companyKey: string): boolean {
   return read().some((a) => a.key.startsWith(`${companyKey}|`));
 }
 
+/** 이 사업장·귀속월(archiveKeyOf)의 기록이 있는가 */
+export function isArchived(key: string): boolean {
+  return read().some((a) => a.key === key);
+}
+
 export function removeArchived(key: string) {
   write(read().filter((a) => a.key !== key));
 }
