@@ -492,7 +492,7 @@ function ReviewScreen({ state, result }: { state: ReviewState; result: ParseResu
       </div>
 
       {/* 다음 단계 버튼은 화면 아래에 붙여 둔다 (길게 내리지 않아도 바로 누를 수 있게) */}
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+      <div data-bottom-bar className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <p className="text-sm text-muted-foreground">
           {totalErrors > 0 ? `빨간 표시를 고치면 다음으로 넘어갈 수 있어요 (${totalErrors}곳 남음).` : "모두 맞아요. 다음으로 넘어가세요."}
         </p>

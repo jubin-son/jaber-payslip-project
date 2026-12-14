@@ -47,6 +47,31 @@ export function ChatWidget() {
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+  // 화면 아래에 붙은 버튼 줄(data-bottom-bar: 다음·발송 버튼)이 있으면, 폰에서는 그 줄 위로 올려 버튼을 가리지 않게 한다
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    const measure = () => {
+      const bar = document.querySelector<HTMLElement>("[data-bottom-bar]");
+      const top = bar?.getBoundingClientRect().top ?? window.innerHeight;
+      setLift(window.innerWidth < 640 && top < window.innerHeight ? Math.round(window.innerHeight - top) : 0);
+    };
+    let raf = 0;
+    const watch = new MutationObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    measure();
+    // 위에서 sticky로 붙은 줄은 스크롤에 따라 위치가 바뀌므로 스크롤할 때도 다시 잰다
+    window.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   const ask = async (question: string) => {
     const q = question.trim();
@@ -81,7 +106,11 @@ export function ChatWidget() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-indigo-700 print:hidden"
+        aria-label="자버 도우미 열기"
+        style={lift ? { bottom: lift + 12 } : undefined}
+        className={`fixed right-4 z-40 flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-indigo-700 sm:right-5 print:hidden ${
+          lift ? "" : "bottom-4 sm:bottom-5"
+        }`}
       >
         <MessageCircle className="size-5" /> 자버 도우미
       </button>

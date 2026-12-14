@@ -387,7 +387,7 @@ export function SendClient() {
       </p>
 
       {/* 아래 고정: 큰 버튼 하나 */}
-      <div className="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 border-t bg-white/95 px-4 pb-5 pt-3 backdrop-blur">
+      <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 border-t bg-white/95 px-4 pb-5 pt-3 backdrop-blur">
         {allSent ? (
           <>
             <Button asChild size="lg" className="h-14 w-full max-w-xl rounded-2xl text-base font-bold">

@@ -152,7 +152,7 @@ export function PayslipsClient() {
         </details>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 border-t bg-white/95 px-4 pb-5 pt-3 backdrop-blur">
+      <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 border-t bg-white/95 px-4 pb-5 pt-3 backdrop-blur">
         <Button asChild size="lg" className="h-14 w-full max-w-xl rounded-2xl text-base font-bold">
           <Link href="/send">직원에게 보내기</Link>
         </Button>
