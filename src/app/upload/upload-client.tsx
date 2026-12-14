@@ -39,6 +39,9 @@ const isScannedPdf = (i: Item) => i.status === "done" && i.file?.kind === "pdf" 
 /** 같은 파일인지: 이름과 크기가 모두 같으면 같은 파일로 본다 */
 const fileKey = (name: string, size: number) => `${name.normalize("NFC")}::${size}`;
 
+/** '샘플로 해보기'가 올리는 파일 이름 */
+const SAMPLE_FILE = "샘플_급여대장_2026-11.xlsx";
+
 export function UploadClient() {
   const [items, setItems] = useState<Item[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -122,7 +125,7 @@ export function UploadClient() {
         return r.blob();
       })
       .then(async (b) => {
-        await addFiles([new File([b], "샘플_급여대장_2026-11.xlsx", { type: b.type })]);
+        await addFiles([new File([b], SAMPLE_FILE, { type: b.type })]);
         setNotice("샘플 급여대장을 올려 두었어요. 아래 '명세서 변환하기'를 눌러 보세요.");
       })
       .catch(() => setNotice("샘플 파일을 불러오지 못했어요. 급여대장 파일을 직접 올려 주세요."));
@@ -195,7 +198,9 @@ export function UploadClient() {
       } catch {}
       // 첫 달은 직접 확인하고, 이미 변환해 둔 사업장이라 직원·항목이 전부 자동으로 이어지면 이 단계를 건너뛴다
       const known = result.batches.every((b) => hasArchivedFor(archiveKeyOf(b).split("|")[0]));
-      const auto = known ? autoMapping(result.batches) : null;
+      // 샘플로 해보기는 기능을 구경하는 자리라, 여러 번 해도 이 단계를 늘 보여 준다
+      const isSample = done.every((i) => i.name === SAMPLE_FILE);
+      const auto = known && !isSample ? autoMapping(result.batches) : null;
       if (auto) {
         try {
           sessionStorage.setItem(AUTO_MAPPED_KEY, JSON.stringify({ employees: auto.employeeCount, items: auto.itemCount }));
