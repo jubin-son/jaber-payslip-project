@@ -1,5 +1,6 @@
 // 발송 관리: 직원마다 알림톡(카톡)·메일로 보낼 수 있는지 판단하는 규칙.
-// 직원 매칭 결과(EmployeePay.match)만 보고 판단한다. 스키마에 있는 칸만 쓴다.
+// 직원 매칭 결과(EmployeePay.match)의 연락처와, 열람 비밀번호로 쓸 생년월일(급여대장·임직원 명부)을 보고 판단한다.
+import { birthCandidates } from "@/app/p/[id]/verify";
 import type { EmployeePay } from "@/types/payroll";
 
 export type Channel = "kakao" | "mail";
@@ -16,7 +17,25 @@ function matchProblem(e: EmployeePay): string | null {
   return null;
 }
 
-export function availability(e: EmployeePay, channel: Channel): Availability {
+/** 생년월일을 찾아볼 임직원 명부 */
+type Roster = { memberId: string; birthDate?: string }[] | null;
+
+/** 열람 비밀번호로 쓸 생년월일이 있는지. 급여대장 값, 없으면 임직원 명부 값을 쓴다 */
+function hasBirth(e: EmployeePay, roster: Roster): boolean {
+  return birthCandidates(e.birthDate, roster?.find((r) => r.memberId === e.match?.memberId)?.birthDate).length > 0;
+}
+
+const NO_BIRTH = "생년월일이 없어 직원이 명세서를 열 수 없어요";
+
+/** 보낼 수 있는지. 연락처가 있어도 생년월일이 없으면 받은 직원이 열 수 없어서 보내지 않는다 */
+export function availability(e: EmployeePay, channel: Channel, roster: Roster): Availability {
+  const contact = contactOf(e, channel);
+  if (!contact.ok) return contact;
+  return hasBirth(e, roster) ? contact : { ok: false, reason: NO_BIRTH };
+}
+
+/** 연락처만 봤을 때 이 채널로 보낼 수 있는지 */
+function contactOf(e: EmployeePay, channel: Channel): Availability {
   const problem = matchProblem(e);
   if (problem) return { ok: false, reason: problem };
   const m = e.match!;
@@ -33,9 +52,9 @@ export function availability(e: EmployeePay, channel: Channel): Availability {
 export type Pick = Record<Channel, boolean>;
 
 /** 기본 선택: 알림톡이 되면 알림톡, 안 되면 메일, 둘 다 안 되면 보내지 않는다 */
-export function defaultPick(e: EmployeePay): Pick {
-  const kakao = availability(e, "kakao").ok;
-  return { kakao, mail: !kakao && availability(e, "mail").ok };
+export function defaultPick(e: EmployeePay, roster: Roster): Pick {
+  const kakao = availability(e, "kakao", roster).ok;
+  return { kakao, mail: !kakao && availability(e, "mail", roster).ok };
 }
 
 /** 받는 곳 표시용. 전화번호·메일은 일부만 보여준다 */
@@ -62,10 +81,12 @@ export type UnsentReason = {
 };
 
 /** 아직 한 곳도 못 보낸 직원의 미발송 사유와 안내 */
-export function unsentReason(e: EmployeePay): UnsentReason {
-  const kakao = availability(e, "kakao");
-  const mail = availability(e, "mail");
+export function unsentReason(e: EmployeePay, roster: Roster): UnsentReason {
+  const kakao = contactOf(e, "kakao");
+  const mail = contactOf(e, "mail");
+  const birth = hasBirth(e, roster);
   if (kakao.ok || mail.ok) {
+    if (!birth) return { reasons: [NO_BIRTH], guide: "임직원 관리에서 생년월일을 추가해 주세요.", fixHref: "/employees" };
     return { reasons: ["아직 발송하지 않았어요"], guide: "‘발송하기’에서 보낼 곳을 고르고 발송해 주세요.", fixHref: "/send" };
   }
   const problem = matchProblem(e);
@@ -76,7 +97,7 @@ export function unsentReason(e: EmployeePay): UnsentReason {
       fixHref: "/employees",
     };
   }
-  const reasons = [`알림톡: ${kakao.ok ? "" : kakao.reason}`, `메일: ${mail.ok ? "" : mail.reason}`];
+  const reasons = [`알림톡: ${kakao.reason}`, `메일: ${mail.reason}`, ...(birth ? [] : [NO_BIRTH])];
   const m = e.match!;
   const todo: string[] = [];
   if (!m.phone) todo.push("전화번호");
@@ -85,7 +106,7 @@ export function unsentReason(e: EmployeePay): UnsentReason {
     todo.length > 0
       ? `임직원 관리에서 ${todo.join("·")}를 추가해 주세요.${m.phone && m.kakaoConsent !== true ? " (알림톡은 수신동의도 필요해요)" : ""}`
       : "알림톡 수신동의를 받거나 임직원 관리에서 메일 주소를 추가해 주세요.";
-  return { reasons, guide, fixHref: "/employees" };
+  return { reasons, guide: birth ? guide : `${guide} 생년월일도 있어야 직원이 열 수 있어요.`, fixHref: "/employees" };
 }
 
 export type SecretNote = {
@@ -94,18 +115,14 @@ export type SecretNote = {
   message: string;
 };
 
-const digitsOf = (s?: string) => (s ?? "").replace(/\D/g, "");
-
 /**
- * 열람 비밀번호로 쓸 생년월일(6자리)이 없을 때의 안내. 있으면 null.
- * 생년월일은 급여대장 값, 없으면 임직원 명부 값을 쓴다. 보내는 것을 막지는 않고 담당자에게 알려 주기만 한다.
+ * 이미 보낸 직원에게 열람 비밀번호로 쓸 생년월일(6자리)이 없을 때의 안내. 있으면 null.
+ * 보내기 전이면 availability가 막는다.
  */
-export function secretNote(e: EmployeePay, roster: { memberId: string; birthDate?: string; phone?: string }[] | null): SecretNote | null {
-  const reg = roster?.find((r) => r.memberId === e.match?.memberId);
-  const ok = (s?: string) => [6, 8].includes(digitsOf(s).length);
-  if (ok(e.birthDate) || ok(reg?.birthDate)) return null;
+export function secretNote(e: EmployeePay, roster: Roster): SecretNote | null {
+  if (hasBirth(e, roster)) return null;
   return {
     blocked: true,
-    message: "생년월일이 없어 직원이 명세서를 열 수 없어요. 임직원 관리에서 생년월일을 추가해 주세요.",
+    message: `${NO_BIRTH}. 임직원 관리에서 생년월일을 추가해 주세요.`,
   };
 }
