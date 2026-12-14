@@ -99,6 +99,21 @@ function matchedTo(pick: JaberEmployee): { match: EmployeePay["match"]; issues: 
   };
 }
 
+/** 로그인이 붙기 전까지 임시: 올린 파일이 지금 사업장이 아닌 다른 자버 사업장 것이면 그 사업장으로 자동으로 바꾼다.
+ *  진짜 로그인이 붙으면 다른 회사 직원 명단을 볼 수 있게 되므로 false로 끈다 */
+export const AUTO_SWITCH_WORKPLACE = true;
+
+/** 사업장 구분 없이(자버 사업장 전체에서) 먼저 맞춰 본 결과(batches)가 전부 내 사업장이 아닌 같은 사업장 하나를 가리키면 그 사업장을 돌려준다.
+ *  파일 상호나 직원 이름으로 사업장을 못 찾았거나, 여러 사업장이 섞였거나, 이미 내 사업장이면 undefined */
+export function findOtherWorkplace(batches: PayrollBatch[], mine: JaberCompany[]): JaberCompany | undefined {
+  if (batches.length === 0) return undefined;
+  const codes = new Set(batches.map((b) => b.companyCode));
+  if (codes.size !== 1) return undefined;
+  const [code] = [...codes];
+  if (!code || mine.some((m) => m.code === code)) return undefined;
+  return jaberCompanies.find((c) => c.code === code);
+}
+
 /** 업로드 '직원 연결' 단계에서 담당자가 고른 명부 직원으로 잇는다 (이름이 달라도, 동명이인이어도) */
 export function linkEmployee(e: EmployeePay, pick: JaberEmployee): void {
   const { match, issues } = matchedTo(pick);
