@@ -22,6 +22,8 @@ export type StatementContext = {
   headcount: Headcount;
   /** 이 직원이 임직원 관리에서 사업소득(3.3%)으로 정해졌는지 */
   businessIncome: boolean;
+  /** 임직원 관리에는 근로소득으로 적혀 있는데 급여대장이 3.3%라 사업소득으로 처리했는지 */
+  overridesRoster?: boolean;
 };
 
 export type StatementNote = {
@@ -117,6 +119,12 @@ export function statementNotes(e: EmployeePay, ctx: StatementContext): Statement
 
   // ---- 3.3% 사업소득자 ----
   if (isBusinessIncome(e, ctx)) {
+    if (ctx.overridesRoster) {
+      notes.push({
+        level: "warning",
+        message: "임직원 관리에는 근로소득으로 되어 있는데, 급여대장이 4대보험 없이 3.3%만 공제돼서 사업소득으로 처리했어요. 근로자라면 임직원 관리의 소득 구분과 급여대장을 확인해 주세요.",
+      });
+    }
     const pay = sum(e.earnings);
     const tax = ded("소득세");
     const expected = Math.floor((pay * 0.03) / 10) * 10;
