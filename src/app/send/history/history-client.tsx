@@ -177,8 +177,8 @@ export function HistoryClient() {
                       재발송
                     </Button>
                   </div>
-                  {!firstSent && <Unsent e={e} />}
-                  <SecretWarn note={secretNote(e, roster)} />
+                  {!firstSent && <Unsent e={e} roster={roster} />}
+                  {firstSent && <SecretWarn note={secretNote(e, roster)} />}
                   <p className="text-xs text-muted-foreground">
                     {e.match?.status === "matched" ? `${maskPhone(e.match.phone)} · ${maskEmail(e.match.email)}` : "연락처 없음"}
                   </p>
@@ -237,8 +237,8 @@ export function HistoryClient() {
                     <td className="px-3 py-2 font-medium">
                       {e.name}
                       <InquiryBadge count={inquiryCount(e.id)} />
-                      {!firstSent && <Unsent e={e} />}
-                      <SecretWarn note={secretNote(e, roster)} />
+                      {!firstSent && <Unsent e={e} roster={roster} />}
+                      {firstSent && <SecretWarn note={secretNote(e, roster)} />}
                     </td>
                     <td className="px-3 py-2 text-xs text-muted-foreground">
                       {e.match?.status === "matched" ? `${maskPhone(e.match.phone)} · ${maskEmail(e.match.email)}` : "연락처 없음"}
@@ -295,7 +295,7 @@ export function HistoryClient() {
   );
 }
 
-/** 열람 비밀번호로 쓸 생년월일·휴대폰 번호가 없을 때의 안내 */
+/** 이미 보낸 직원에게 열람 비밀번호로 쓸 생년월일이 없을 때의 안내 */
 function SecretWarn({ note }: { note: ReturnType<typeof secretNote> }) {
   if (!note) return null;
   return (
@@ -316,8 +316,8 @@ function SecretWarn({ note }: { note: ReturnType<typeof secretNote> }) {
 }
 
 /** 미발송 사유와, 연락처가 없을 때 추가하러 가는 안내 */
-function Unsent({ e }: { e: EmployeePay }) {
-  const r = unsentReason(e);
+function Unsent({ e, roster }: { e: EmployeePay; roster: Parameters<typeof unsentReason>[1] }) {
+  const r = unsentReason(e, roster);
   return (
     <div className="mt-1 flex min-w-[220px] flex-col gap-0.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs font-normal text-amber-900">
       <span className="font-medium">미발송 사유</span>

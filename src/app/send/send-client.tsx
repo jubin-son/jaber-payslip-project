@@ -91,14 +91,14 @@ export function SendClient() {
   const opens: Record<string, { at: string }> = { ...localOpens };
   if (sendState?.signature === signature) for (const [id, at] of Object.entries(remoteOpens)) opens[id] ??= { at };
 
-  const pickOf = (e: EmployeePay): Pick => picks[e.id] ?? defaultPick(e);
+  const pickOf = (e: EmployeePay): Pick => picks[e.id] ?? defaultPick(e, roster);
   const sentAt = (e: EmployeePay, c: Channel) => records[e.id]?.[c]?.at;
 
   // 확인 카드 숫자
 
   // 이번에 보낼 것: 선택했고, 보낼 수 있고, 아직 안 보낸 것
   const toSend = ready.flatMap((e) =>
-    CHANNELS.filter((c) => pickOf(e)[c] && availability(e, c).ok && !sentAt(e, c)).map((c) => ({ employeeId: e.id, channel: c })),
+    CHANNELS.filter((c) => pickOf(e)[c] && availability(e, c, roster).ok && !sentAt(e, c)).map((c) => ({ employeeId: e.id, channel: c })),
   );
   const alreadySent = ready.reduce((n, e) => n + CHANNELS.filter((c) => sentAt(e, c)).length, 0);
   const sentPeople = ready.filter((e) => CHANNELS.some((c) => sentAt(e, c)));
@@ -106,7 +106,7 @@ export function SendClient() {
   // 발송 대상을 겹치지 않게 넷으로 나눈다: 발송 완료(한 곳이라도 보냄) → 보낼 수 없음 → 발송 예정(보낼 곳을 골랐음) → 선택 안 함
   const sentIds = new Set(sentPeople.map((e) => e.id));
   const pendingIds = new Set(toSend.map((i) => i.employeeId));
-  const blockedPeople = ready.filter((e) => !sentIds.has(e.id) && !availability(e, "kakao").ok && !availability(e, "mail").ok);
+  const blockedPeople = ready.filter((e) => !sentIds.has(e.id) && !availability(e, "kakao", roster).ok && !availability(e, "mail", roster).ok);
   const pendingPeople = ready.filter((e) => !sentIds.has(e.id) && pendingIds.has(e.id));
 
   function toggle(e: EmployeePay, c: Channel) {
@@ -242,9 +242,9 @@ export function SendClient() {
             )}
             {blockedPeople.map((e) => (
               <p key={e.id}>
-                <b>{e.name}</b> · {unsentReason(e).guide}{" "}
+                <b>{e.name}</b> · {unsentReason(e, roster).guide}{" "}
                 <Link href={withFrom("/employees", "send")} className="font-semibold underline underline-offset-2">
-                  직원 등록하기
+                  임직원 관리로 가기
                 </Link>
               </p>
             ))}
@@ -319,7 +319,7 @@ export function SendClient() {
               const pick = pickOf(e);
               const open = selectedId === e.id;
               const sent = CHANNELS.some((c) => sentAt(e, c));
-              const chosen = CHANNELS.filter((c) => pick[c] && availability(e, c).ok);
+              const chosen = CHANNELS.filter((c) => pick[c] && availability(e, c, roster).ok);
               const label = sent ? "보냈어요" : chosen.length > 0 ? chosen.map((c) => CHANNEL_LABEL[c]).join("·") : "보내지 않음";
               const note = secretNote(e, roster);
               return (
@@ -337,7 +337,7 @@ export function SendClient() {
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {CHANNELS.map((c) => {
-                          const av = availability(e, c);
+                          const av = availability(e, c, roster);
                           const done = sentAt(e, c);
                           return (
                             <div key={c} className="flex flex-col gap-1">
@@ -357,7 +357,7 @@ export function SendClient() {
                           );
                         })}
                       </div>
-                      {note && !sent && (
+                      {note && (
                         <p className={`rounded-xl px-3 py-2 text-xs ${note.blocked ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
                           <b>열람 비밀번호 정보 없음 · </b>
                           {note.message}{" "}
