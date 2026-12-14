@@ -20,6 +20,7 @@ import { isEmail, isPhone, mailtoLink, smsLink, numberProblems } from "@/lib/acc
 import { setCustomLinks } from "@/lib/parser/dictionary";
 import { Button } from "@/components/ui/button";
 import { AUTO_MAPPED_KEY } from "@/lib/auto-mapped";
+import { addSampleLastMonth, SAMPLE_FILE, withoutSampleItem, withSampleContact } from "@/lib/sample-demo";
 
 const ACCEPT = ".xlsx,.xls,.csv,.pdf";
 
@@ -38,9 +39,6 @@ const isScannedPdf = (i: Item) => i.status === "done" && i.file?.kind === "pdf" 
 
 /** 같은 파일인지: 이름과 크기가 모두 같으면 같은 파일로 본다 */
 const fileKey = (name: string, size: number) => `${name.normalize("NFC")}::${size}`;
-
-/** '샘플로 해보기'가 올리는 파일 이름 */
-const SAMPLE_FILE = "샘플_급여대장_2026-11.xlsx";
 
 export function UploadClient() {
   const [items, setItems] = useState<Item[]>([]);
@@ -152,6 +150,7 @@ export function UploadClient() {
       : problems.length > 0
         ? `변환할 수 없는 파일 ${problems.length}개를 빼야 진행할 수 있어요.`
         : null;
+  const isSample = done.length > 0 && done.every((i) => i.name === SAMPLE_FILE);
   const allSelected = items.length > 0 && selected.size === items.length;
 
   function toggle(id: string) {
@@ -184,7 +183,8 @@ export function UploadClient() {
       }
     }
     const owner = getOwner();
-    setCustomLinks(owner?.business.itemLinks ?? []);
+    const links = owner?.business.itemLinks ?? [];
+    setCustomLinks(isSample ? withoutSampleItem(links) : links);
     try {
       const result = extractFiles(files, rosterStore.get(), owner?.workplaces);
       if (result.batches.length === 0) {
@@ -199,7 +199,6 @@ export function UploadClient() {
       // 첫 달은 직접 확인하고, 이미 변환해 둔 사업장이라 직원·항목이 전부 자동으로 이어지면 이 단계를 건너뛴다
       const known = result.batches.every((b) => hasArchivedFor(archiveKeyOf(b).split("|")[0]));
       // 샘플로 해보기는 기능을 구경하는 자리라, 여러 번 해도 이 단계를 늘 보여 준다
-      const isSample = done.every((i) => i.name === SAMPLE_FILE);
       const auto = known && !isSample ? autoMapping(result.batches) : null;
       if (auto) {
         try {
@@ -223,7 +222,8 @@ export function UploadClient() {
   async function applyMapping(r: MappingResult) {
     const owner = getOwner();
     // 1) 신규 생성 직원을 임직원 명부에 등록한다
-    const roster = [...(rosterStore.get() ?? [])];
+    const before = rosterStore.get() ?? [];
+    const roster = isSample ? before.map(withSampleContact) : [...before];
     const today = new Date().toISOString().slice(0, 10);
     const linkTo = new Map<string, JaberEmployee>();
     for (const { row, choice } of r.employees) {
@@ -234,7 +234,7 @@ export function UploadClient() {
       }
       const code = row.companyCode ?? owner?.login;
       if (!code) continue;
-      const added: JaberEmployee = {
+      const created: JaberEmployee = {
         memberId: nextMemberId(roster),
         companyCode: code,
         companyName: row.companyName,
@@ -243,10 +243,11 @@ export function UploadClient() {
         kakaoConsent: false,
         registeredAt: today,
       };
+      const added = isSample ? withSampleContact(created) : created;
       roster.push(added);
       linkTo.set(row.key, added);
     }
-    if (roster.length !== (rosterStore.get() ?? []).length) rosterStore.set(() => roster);
+    if (roster.length !== before.length || roster.some((e, n) => e !== before[n])) rosterStore.set(() => roster);
 
     // 2) 고른 계정과목 연결을 기본 관리 '엑셀 항목 연결'에 더한다 (같은 표기는 새 값으로)
     if (owner && r.links.length > 0) {
@@ -294,6 +295,8 @@ export function UploadClient() {
       }
       result.batches = result.batches.filter((b) => b.employees.length > 0);
       saveParseResult(result);
+      // 샘플은 지난달 기록도 넣어, 대시보드의 전월 비교와 4대보험 할 일이 바로 보이게 한다
+      if (isSample) await addSampleLastMonth().catch((e) => console.error("샘플 지난달 기록 넣기 실패:", e));
       // 계산은 금방 끝나지만 '확인하는 중'이라는 느낌이 들도록 단계를 하나씩 보여 준다
       for (let n = 1; n <= CHECK_STEPS.length; n++) {
         await sleep(STEP_MS);
