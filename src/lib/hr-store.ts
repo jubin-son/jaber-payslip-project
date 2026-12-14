@@ -196,10 +196,32 @@ export function headcountOf(settings: HrSettings | null, companyCode?: string): 
   return businessOf(settings, companyCode).headcount ?? "자동";
 }
 
-/** 급여대장 직원의 소득 구분: 임직원 관리 명부에서 매칭된 직원의 값 (매칭이 안 됐거나 비어 있으면 근로소득) */
-export function incomeTypeOfEmployee(roster: JaberEmployee[] | null, e: Pick<EmployeePay, "match">): IncomeType {
+/**
+ * 급여대장만 보고 3.3% 사업소득으로 보이는지: 4대보험이 하나도 없고, 소득세가 지급액의 3%(±10원)이며,
+ * 지방소득세가 있으면 소득세의 10%인 경우. 근로소득세는 간이세액표로 3%와 우연히 같아질 수 있지만 4대보험이 같이 없기는 어렵다.
+ */
+export function looksLikeBusinessIncome(e: Pick<EmployeePay, "earnings" | "deductions" | "totalEarnings">): boolean {
+  const ded = (cat: string) => e.deductions.filter((d) => d.category === cat).reduce((s, d) => s + d.amount, 0);
+  if (["국민연금", "건강보험", "장기요양보험", "고용보험"].some((c) => ded(c) > 0)) return false;
+  const pay = e.earnings.reduce((s, it) => s + it.amount, 0) || e.totalEarnings;
+  const tax = ded("소득세");
+  if (pay <= 0 || tax <= 0 || Math.abs(tax - pay * 0.03) > 10) return false;
+  const local = ded("지방소득세");
+  return local === 0 || Math.abs(local - tax * 0.1) <= 10;
+}
+
+/**
+ * 급여대장 직원의 소득 구분.
+ * 임직원 관리 명부에서 사업소득으로 정했으면 그대로 따르고, 아니면 급여대장의 공제 항목으로 3.3%인지 판단한다.
+ * (명부에 소득 구분이 비어 있거나 매칭이 안 돼도 3.3% 강사가 근로소득으로 나오지 않게 한다)
+ */
+export function incomeTypeOfEmployee(
+  roster: JaberEmployee[] | null,
+  e: Pick<EmployeePay, "match" | "earnings" | "deductions" | "totalEarnings">,
+): IncomeType {
   const id = e.match?.memberId;
-  return (id && roster?.find((r) => r.memberId === id)?.incomeType) || "근로소득";
+  if (id && roster?.find((r) => r.memberId === id)?.incomeType === "사업소득") return "사업소득";
+  return looksLikeBusinessIncome(e) ? "사업소득" : "근로소득";
 }
 
 /** 사업장 한 곳의 기본 관리 값을 고친다. 엑셀 항목 연결은 가입한 사업장(owner.login) 칸에 둔다 */
