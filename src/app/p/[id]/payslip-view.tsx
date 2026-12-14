@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PayslipCard, useStatementContext } from "@/app/payslips/payslip-card";
-import { ReturnBar } from "@/components/common/return-bar";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { useReturnTarget } from "@/components/common/return-bar";
 import { recordOpened } from "@/app/send/send-store";
 import { periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import { Button } from "@/components/ui/button";
@@ -66,7 +68,6 @@ function PayslipWithActions({
       {/* React가 <head>의 제목으로 올려 준다. Next.js 기본 제목보다 우선한다 */}
       <title>{fileName}</title>
       <PayslipCard batch={batch} employee={employee} context={context} lang={lang} />
-      <ReturnBar />
       {/* 인쇄·PDF에는 나오지 않는 영역 */}
       <div lang={htmlLang(lang)} className="mx-auto mt-4 flex w-full max-w-2xl flex-col items-center gap-2 print:hidden">
         <Button disabled={pdf.busy} onClick={() => void pdf.save(fileName, [payloadOf(batch, employee, context ?? localCtx)])}>
@@ -85,9 +86,33 @@ function PayslipWithActions({
   );
 }
 
+/**
+ * 담당자가 급여대장 등에서 열었을 때만 나오는 '돌아가기' 줄.
+ * 이 화면은 맨 아래에 PDF·문의 버튼이 있어서, 아래에 떠 있는 ReturnBar 대신 맨 위에 붙여 가리지 않게 한다.
+ */
+function ReturnHeader() {
+  const t = useReturnTarget();
+  if (!t) return null;
+  // 받침이 있으면 '으로'(급여대장으로), 없으면 '로'(급여명세서로)
+  const ro = (t.label.charCodeAt(t.label.length - 1) - 0xac00) % 28 > 0 ? "으로" : "로";
+  return (
+    <div className="sticky top-0 z-30 -mx-4 -mt-6 mb-4 border-b bg-background px-4 py-2 sm:-mt-10 sm:mb-6 print:hidden">
+      <div className="mx-auto w-full max-w-2xl">
+        <Link
+          href={t.href}
+          className="inline-flex h-10 items-center gap-2 rounded-full bg-neutral-900 px-4 text-sm font-semibold text-white hover:bg-neutral-800"
+        >
+          <ArrowLeft className="size-4" /> {t.label}{ro} 돌아가기
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export function PayslipView({ id }: { id: string }) {
   return (
     <>
+      <ReturnHeader />
       <LangBar />
       <PayslipBody id={id} />
     </>
