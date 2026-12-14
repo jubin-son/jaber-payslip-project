@@ -25,7 +25,14 @@ export function useStatementContext(batch: PayrollBatch): BatchStatementContext 
 export function statementContextOf(settings: HrSettings | null, roster: JaberEmployee[] | null, batch: PayrollBatch): BatchStatementContext {
   const isBiz = (e: EmployeePay) => incomeTypeOfEmployee(roster, e) === "사업소득";
   const hc = resolveHeadcount(headcountOf(settings, batch.companyCode), batch, isBiz);
-  return { headcount: hc.value, estimated: hc.estimated, count: hc.count, forEmployee: (e) => ({ headcount: hc.value, businessIncome: isBiz(e) }) };
+  const forEmployee = (e: EmployeePay): StatementContext => {
+    const businessIncome = isBiz(e);
+    const id = e.match?.memberId;
+    // 명부에 근로소득으로 적혀 있는데 급여대장 때문에 사업소득이 된 경우 (명세서 기재 확인에 알린다)
+    const overridesRoster = businessIncome && !!id && roster?.find((r) => r.memberId === id)?.incomeType === "근로소득";
+    return { headcount: hc.value, businessIncome, overridesRoster };
+  };
+  return { headcount: hc.value, estimated: hc.estimated, count: hc.count, forEmployee };
 }
 
 function Rows({
