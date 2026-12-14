@@ -77,7 +77,12 @@ export function InsuranceClient() {
           <p className="mt-1 text-sm text-neutral-600">{t.reason}</p>
         </div>
         <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
-          <span className="text-sm font-medium text-neutral-700">{dateText(t.deadline)}까지</span>
+          <div className="flex flex-col gap-0.5 sm:items-end">
+            <span className="text-sm font-medium text-neutral-700">
+              {t.healthDeadline ? `건강보험 ${t.approx ? "늦어도 " : ""}${dateText(t.healthDeadline)}까지` : `${dateText(t.deadline)}까지`}
+            </span>
+            {t.healthDeadline && <span className="text-xs text-neutral-500">연금·고용·산재 {dateText(t.otherDeadline)}까지</span>}
+          </div>
           {isDone ? (
             <span className="text-xs text-emerald-700">{/* 끝낸 시각은 세계 표준시(UTC)로 저장돼 있어서, 앞 10글자를 그대로 쓰면 한국 아침 9시 전에는 전날로 보인다 */}
             {dateText(todayText(new Date(done[t.id])))} 신고함</span>
@@ -111,7 +116,7 @@ export function InsuranceClient() {
 
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-indigo-50 px-5 py-3 text-sm text-indigo-900">
         <ShieldCheck className="size-4 shrink-0" />
-        4대보험 취득·상실 신고는 4대사회보험 정보연계센터에서 한 번에 할 수 있어요.
+        4대보험 취득·상실 신고는 4대사회보험 정보연계센터에서 한 번에 할 수 있어요. 한 번에 할 때는 가장 빠른 건강보험 기한에 맞추세요.
         <a href="https://www.4insure.or.kr" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold underline underline-offset-2">
           바로가기 <ExternalLink className="size-3.5" />
         </a>
@@ -136,8 +141,8 @@ export function InsuranceClient() {
       )}
 
       <p className="text-xs leading-relaxed text-neutral-500">
-        급여대장에는 퇴사일이 없어서, 마지막으로 급여를 받은 달에 퇴사했다고 보고 기한을 잡았어요. 실제 퇴사일이 다음 달이면 기한도 한 달 늦어져요. 오류가 있어 명세서를
-        만들지 못한 직원은 기록에 없어서 빠진 직원으로 보일 수 있어요.
+        &lsquo;늦어도&rsquo;가 붙은 날짜는 입사일이나 퇴사일을 몰라서 그 달 말일로 보고 잡은 기한이에요. 실제 날짜가 더 이르면 건강보험 기한도 더 빨라지고, 퇴사일이 다음
+        달이면 기한도 늦어져요. 오류가 있어 명세서를 만들지 못한 직원은 기록에 없어서 빠진 직원으로 보일 수 있어요.
       </p>
     </div>
   );
