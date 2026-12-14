@@ -7,12 +7,14 @@ import { periodText, useReviewed } from "@/app/payslips/use-reviewed";
 import { Button } from "@/components/ui/button";
 import { PdfHint } from "@/components/common/pdf-hint";
 import { rosterStore } from "@/lib/hr-store";
-import { useSavePdf } from "@/lib/pdf/save-pdf";
+import { usePdfEnv, useSavePdf } from "@/lib/pdf/save-pdf";
 import { box, IdentityGate, SecretForm } from "./identity-gate";
 import { openShare, payloadOf, sendRemoteInquiry, shareExists, type SharePayload } from "@/lib/share/client";
 import { inquiryCountOf, recordInquiry } from "@/app/send/inquiry-store";
 import { MAX_INQUIRIES_PER_SLIP, type InquiryInput } from "@/lib/inquiry";
 import { InquiryForm, type SendResult } from "./inquiry-form";
+import { LangBar, useLang } from "./lang";
+import { htmlLang, MESSAGES } from "@/lib/payslip-i18n";
 import type { StatementContext } from "@/lib/wage-statement";
 import type { EmployeePay, PayrollBatch } from "@/types/payroll";
 
@@ -40,6 +42,9 @@ function PayslipWithActions({
   /** 담당자에게 문의 보내기. 같은 브라우저면 이 브라우저에, 다른 기기면 서버에 남긴다 */
   sendInquiry: (input: InquiryInput) => Promise<SendResult>;
 }) {
+  const lang = useLang();
+  const t = MESSAGES[lang];
+  const pdfEnv = usePdfEnv();
   const preview = useIsPreview();
   const fileName = `${periodText(batch.payPeriod)} 급여명세서_${employee.name}`;
   // 다른 기기에서 열면 보낼 때 정해 둔 기준, 같은 브라우저면 기본 관리·임직원 관리 기준
@@ -60,16 +65,18 @@ function PayslipWithActions({
     <>
       {/* React가 <head>의 제목으로 올려 준다. Next.js 기본 제목보다 우선한다 */}
       <title>{fileName}</title>
-      <PayslipCard batch={batch} employee={employee} context={context} />
+      <PayslipCard batch={batch} employee={employee} context={context} lang={lang} />
       <ReturnBar />
       {/* 인쇄·PDF에는 나오지 않는 영역 */}
-      <div className="mx-auto mt-4 flex w-full max-w-2xl flex-col items-center gap-2 print:hidden">
+      <div lang={htmlLang(lang)} className="mx-auto mt-4 flex w-full max-w-2xl flex-col items-center gap-2 print:hidden">
         <Button disabled={pdf.busy} onClick={() => void pdf.save(fileName, [payloadOf(batch, employee, context ?? localCtx)])}>
-          {pdf.busy ? "PDF 만드는 중…" : "PDF로 저장"}
+          {pdf.busy ? t.savingPdf : t.savePdf}
         </Button>
-        {pdf.error && <p role="alert" className="text-xs text-destructive">{pdf.error}</p>}
+        {pdf.error && <p role="alert" className="text-xs text-destructive">{lang === "ko" ? pdf.error : t.pdfError}</p>}
         {/* signature가 있으면 이 브라우저에 있는 명세서(담당자 미리보기 등)라 다른 브라우저에서는 안 열린다 */}
-        <PdfHint localOnly={Boolean(signature)} />
+        {lang !== "ko" && <p className="text-center text-xs text-muted-foreground">{t.pdfNote}</p>}
+        {/* 앱 안의 브라우저에서는 '다른 브라우저로 열기' 같은 버튼이 필요해서 언어와 상관없이 보여 준다 (이 안내는 아직 한국어만) */}
+        {(lang === "ko" || pdfEnv.app) && <PdfHint localOnly={Boolean(signature)} />}
       </div>
       <div className="mx-auto mt-6 w-full max-w-2xl print:hidden">
         <InquiryForm employee={employee} preview={preview} onSend={sendInquiry} />
@@ -79,12 +86,22 @@ function PayslipWithActions({
 }
 
 export function PayslipView({ id }: { id: string }) {
+  return (
+    <>
+      <LangBar />
+      <PayslipBody id={id} />
+    </>
+  );
+}
+
+function PayslipBody({ id }: { id: string }) {
+  const t = MESSAGES[useLang()];
   const reviewed = useReviewed();
   // 임직원 관리 명부. 급여대장 파일에 생년월일이 없는 직원은 여기 등록된 생년월일로 본인 확인한다
   const roster = rosterStore.use();
 
   if (reviewed.status === "loading") {
-    return <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">불러오는 중…</p>;
+    return <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">{t.loading}</p>;
   }
 
   if (reviewed.status === "ready") {
@@ -119,6 +136,7 @@ export function PayslipView({ id }: { id: string }) {
 
 /** 다른 기기에서 여는 명세서: 비밀번호를 서버에서 확인하고 맞으면 내용을 받아 온다 */
 function RemoteView({ id }: { id: string }) {
+  const t = MESSAGES[useLang()];
   const [exists, setExists] = useState<boolean | null>(null);
   const [payload, setPayload] = useState<SharePayload | null>(null);
   // 명세서를 열 때 맞힌 비밀번호. 문의를 보낼 때 서버가 본인인지 다시 확인한다
@@ -142,7 +160,7 @@ function RemoteView({ id }: { id: string }) {
       />
     );
   }
-  if (exists === null) return <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">불러오는 중…</p>;
+  if (exists === null) return <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">{t.loading}</p>;
   if (exists) {
     return (
       <SecretForm
@@ -160,8 +178,8 @@ function RemoteView({ id }: { id: string }) {
   }
   return (
     <div className={`${box} text-center`}>
-      <h1 className="text-lg font-semibold">명세서를 찾을 수 없어요</h1>
-      <p className="text-sm text-muted-foreground">링크가 잘못됐거나 기간이 지난 명세서예요. 담당자에게 문의해 주세요.</p>
+      <h1 className="text-lg font-semibold">{t.notFoundTitle}</h1>
+      <p className="text-sm text-muted-foreground">{t.notFoundText}</p>
     </div>
   );
 }

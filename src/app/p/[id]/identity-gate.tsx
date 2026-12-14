@@ -2,6 +2,8 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { EmployeePay } from "@/types/payroll";
+import { htmlLang, MESSAGES } from "@/lib/payslip-i18n";
+import { useLang } from "./lang";
 import { birthCandidates, matchesSecret } from "./verify";
 
 export const box = "mx-auto flex max-w-md flex-col gap-3 rounded-2xl border bg-background p-6 shadow-sm";
@@ -40,6 +42,8 @@ export function IdentityGate({
   registryBirth?: string;
   children: ReactNode;
 }) {
+  const lang = useLang();
+  const t = MESSAGES[lang];
   const births = birthCandidates(employee.birthDate, registryBirth);
   const unlocked = useSyncExternalStore(
     (l) => {
@@ -58,10 +62,10 @@ export function IdentityGate({
 
   if (births.length === 0) {
     return (
-      <div className={`${box} text-center`}>
-        <h1 className="text-lg font-semibold">본인 확인을 할 수 없어요</h1>
+      <div lang={htmlLang(lang)} className={`${box} text-center`}>
+        <h1 className="text-lg font-semibold">{t.gateNoBirthTitle}</h1>
         <p className="text-sm text-muted-foreground">
-          이 직원은 생년월일이 등록되어 있지 않아서 열 수 없어요. 담당자에게 문의해 주세요.
+          {t.gateNoBirthText}
         </p>
       </div>
     );
@@ -80,14 +84,12 @@ export function IdentityGate({
 
 export type SecretResult = "ok" | "wrong" | "locked" | "error";
 
-const WRONG_TEXT: Record<Exclude<SecretResult, "ok">, string> = {
-  wrong: "맞지 않아요. 생년월일 6자리를 다시 확인해 주세요.",
-  locked: "비밀번호를 여러 번 틀려서 잠겼어요. 담당자에게 문의해 주세요.",
-  error: "확인하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
-};
+const WRONG_TEXT = { wrong: "gateWrong", locked: "gateLocked", error: "gateError" } as const;
 
 /** 본인 확인 비밀번호 입력 칸. 확인 방법(브라우저 안·서버)은 onSubmit이 정한다 */
 export function SecretForm({ onSubmit }: { onSubmit: (value: string) => Promise<SecretResult> }) {
+  const lang = useLang();
+  const t = MESSAGES[lang];
   const [value, setValue] = useState("");
   const [result, setResult] = useState<Exclude<SecretResult, "ok"> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,10 +106,12 @@ export function SecretForm({ onSubmit }: { onSubmit: (value: string) => Promise<
   }
 
   return (
-    <form onSubmit={submit} className={box}>
-      <h1 className="text-lg font-semibold">본인 확인</h1>
+    <form lang={htmlLang(lang)} onSubmit={submit} className={box}>
+      <h1 className="text-lg font-semibold">{t.gateTitle}</h1>
       <p className="text-sm text-muted-foreground">
-        급여명세서는 개인정보라서 본인만 볼 수 있어요. <b className="text-foreground">생년월일 6자리</b>를 입력해 주세요.
+        {t.gateTextBefore}
+        <b className="text-foreground">{t.gateTextBold}</b>
+        {t.gateTextAfter}
       </p>
       <input
         value={value}
@@ -119,18 +123,18 @@ export function SecretForm({ onSubmit }: { onSubmit: (value: string) => Promise<
         inputMode="numeric"
         autoComplete="off"
         maxLength={6}
-        placeholder="생년월일 6자리"
-        aria-label="생년월일 6자리"
+        placeholder={t.gatePlaceholder}
+        aria-label={t.gateTextBold}
         className="rounded-md border bg-background px-3 py-2 text-center text-sm tracking-widest outline-none focus:border-ring"
       />
-      <p className="text-xs text-muted-foreground">예) 1979년 1월 26일생이면 790126</p>
+      <p className="text-xs text-muted-foreground">{t.gateExample}</p>
       {result && (
         <p role="alert" className="text-sm text-red-600">
-          {WRONG_TEXT[result]}
+          {t[WRONG_TEXT[result]]}
         </p>
       )}
       <Button type="submit" disabled={busy || value.length !== 6}>
-        {busy ? "확인 중…" : "확인"}
+        {busy ? t.gateChecking : t.gateConfirm}
       </Button>
     </form>
   );
